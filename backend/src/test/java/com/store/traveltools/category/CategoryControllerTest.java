@@ -7,14 +7,22 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 import com.store.traveltools.category.dto.CategoryResponse;
+import com.store.traveltools.admin.AdminUserDetailsService;
+import com.store.traveltools.security.SecurityConfig;
 
+@Import(SecurityConfig.class)
 @WebMvcTest(CategoryController.class)
 class CategoryControllerTest {
+
+    // SecurityConfig needs it; these public endpoints never call it.
+    @MockitoBean
+    private AdminUserDetailsService adminUserDetailsService;
 
     @Autowired
     private MockMvcTester mockMvc;
