@@ -126,7 +126,8 @@ tests once that tooling is adopted, not with additional unit tests.
 7. Administration: authentication/authorization and product, variant, category, and order management APIs.
 8. Hardening: security, architecture, performance, accessibility, SEO, tests, documentation reviews. Quality rules apply
    throughout. Includes a PostgreSQL `lock_timeout` for checkout/cart transactions: row locks wait indefinitely by
-   default, so a hung transaction holding a variant lock would stall every checkout of that variant.
+   default, so a hung transaction holding a variant lock would stall every checkout of that variant. Also includes
+   limiting repeated failed admin logins (per username and client), which Phase 7 deliberately leaves out.
 
 ## Scope boundary
 

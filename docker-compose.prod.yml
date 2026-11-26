@@ -28,6 +28,10 @@ services:
       DB_NAME: ${DB_NAME:-travel_tools}
       DB_USER: ${DB_USER:-travel_tools}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      # Optional and one-time: creates the first admin on first start. Remove them from .env afterwards.
+      ADMIN_BOOTSTRAP_USERNAME: ${ADMIN_BOOTSTRAP_USERNAME:-}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy

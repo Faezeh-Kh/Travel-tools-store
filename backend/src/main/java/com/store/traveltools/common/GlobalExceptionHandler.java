@@ -6,6 +6,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -20,6 +21,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import com.store.traveltools.common.dto.ErrorResponse;
 import com.store.traveltools.common.dto.FieldErrorDetail;
 import com.store.traveltools.common.exception.ConflictException;
+import com.store.traveltools.common.exception.FieldValidationException;
 import com.store.traveltools.common.exception.NotFoundException;
 
 @RestControllerAdvice
@@ -38,6 +40,28 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<Object> handleConflict(ConflictException ex) {
         ErrorResponse body = new ErrorResponse(
                 Instant.now(), HttpStatus.CONFLICT.value(), "CONFLICT", ex.getMessage(), List.of());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    // A check only the service can make (e.g. a wrong current password), reported in the same shape as a
+    // Bean Validation failure so a form can show it next to its field.
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<Object> handleFieldValidation(FieldValidationException ex) {
+        ErrorResponse body = new ErrorResponse(
+                Instant.now(), HttpStatus.BAD_REQUEST.value(), "VALIDATION_ERROR", "Validation failed.",
+                List.of(new FieldErrorDetail(ex.getField(), ex.getMessage())));
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+    }
+
+    // A database constraint rejected a write that the service's own checks let through - typically two
+    // requests creating the same unique value at the same moment. The message stays generic: the
+    // exception's own text contains database details (constraint names, values) that must not leak.
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        log.debug("Data integrity violation", ex);
+        ErrorResponse body = new ErrorResponse(
+                Instant.now(), HttpStatus.CONFLICT.value(), "CONFLICT",
+                "The request conflicts with existing data.", List.of());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 

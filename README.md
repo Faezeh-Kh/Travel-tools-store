@@ -15,16 +15,20 @@ A production-oriented travel/camping/outdoor store MVP for Persian-speaking cust
   frontend has a checkout page (contact/delivery form with Persian validation next to an order summary) and an order
   confirmation page that can be printed or saved as PDF.
 - **Development data:** a dev-only catalog seed generated from a product sheet (see below).
+- **Admin access (Phase 7, in progress):** session-based admin login with CSRF protection, a one-time bootstrap of
+  the first admin, admin account management, and password changes (see [Admin access](#admin-access)).
 
-Administration with authentication (Phase 7) and hardening (Phase 8) are not started. Until Phase 7, there is no admin
-UI or authentication: catalog data comes from migrations and the dev seed, and orders stay `PENDING` because nothing
-can change their status yet. There is no online payment; order creation is kept separate from payment for later.
+Phase 7 is in progress: catalog and order management APIs are not built yet, so catalog data still comes from
+migrations and the dev seed, and orders stay `PENDING` because nothing can change their status yet. There is no admin
+UI (planned as a separate frontend phase) and no online payment; order creation is kept separate from payment for
+later. Hardening (Phase 8) is not started.
 
 ## Architecture and stack
 
 Monorepo with two independently runnable applications:
 
-- `backend` — Java 21, Spring Boot 4, Spring Web (MVC), Spring Data JPA, Bean Validation, Flyway, PostgreSQL, Maven.
+- `backend` — Java 21, Spring Boot 4, Spring Web (MVC), Spring Security, Spring Data JPA, Bean Validation, Flyway,
+  PostgreSQL, Maven.
 - `frontend` — Next.js (App Router), React, strict TypeScript, Tailwind CSS.
 
 Local infrastructure (PostgreSQL) runs via Docker Compose; both applications run directly on the developer machine.
@@ -48,8 +52,10 @@ and the frontend dev server:
 | `DB_NAME` | `travel_tools` | Database name |
 | `DB_USER` | `travel_tools` | Database user |
 | `DB_PASSWORD` | `travel_tools` | Database password |
-| `FRONTEND_ORIGIN` | `http://localhost:3000` | The single origin allowed by CORS for `/api/**`. Credentialed requests (the cart cookie) require an explicit origin, not `*`. |
+| `FRONTEND_ORIGIN` | `http://localhost:3000` | The single origin allowed by CORS for `/api/**`. Credentialed requests (the cart and admin session cookies) require an explicit origin, not `*`. |
 | `CART_COOKIE_SECURE` | `false` | Sets the `Secure` flag on the `cartId` cookie. Keep `false` for local HTTP; set `true` behind HTTPS. |
+| `SESSION_COOKIE_SECURE` | `false` | Sets the `Secure` flag on the admin `JSESSIONID` and `XSRF-TOKEN` cookies. Keep `false` for local HTTP; set `true` behind HTTPS. |
+| `ADMIN_BOOTSTRAP_USERNAME`, `ADMIN_BOOTSTRAP_PASSWORD` | — | Create the first admin, once. Set both for the first start only, then remove them. See [Admin access](#admin-access). |
 
 The frontend has its own variables (`API_BASE_URL`, `NEXT_PUBLIC_API_BASE_URL`); see `frontend/README.md`.
 
@@ -77,6 +83,63 @@ cd backend
 ```
 
 Schema is managed exclusively by Flyway migrations under `src/main/resources/db/migration`.
+
+### Admin access
+
+Admins log in to the API with a server-side session. There is no admin UI yet; try the endpoints in Swagger UI, which
+sends the CSRF header automatically.
+
+**The first admin (one-time bootstrap).** Every admin endpoint requires a logged-in admin, so the first admin can't be
+created through the API. Instead, start the backend once with both settings as environment variables (`.env` only
+applies to Docker Compose):
+
+```bash
+ADMIN_BOOTSTRAP_USERNAME=your-name ADMIN_BOOTSTRAP_PASSWORD='a-long-temporary-password' ./mvnw spring-boot:run
+```
+
+On startup the backend creates that admin and records in the `admin_bootstrap` table that setup has happened. Then:
+
+1. Log in and change the password (`PUT /api/admin/auth/password`).
+2. Remove both settings from the environment. If they are left in place, they are ignored and a warning is logged.
+3. Create further admins through `POST /api/admin/users`.
+
+The bootstrap runs only once per database. Its marker, not the number of admins, decides: if every admin is later
+disabled, a restart does not create a new one, even if the settings are still present. Before setup, invalid settings
+(only one of the two, a username that breaks the rules, a password that is too short or too long) stop the application
+from starting; after setup, any leftover settings are ignored with a warning. The password is never logged.
+
+Rules: usernames are 3-50 characters of `a-z`, `0-9`, `.`, `_`, `-`, and are case-insensitive (stored lowercase).
+Passwords are at least 12 characters and at most 72 bytes in UTF-8 (BCrypt's limit; 36 Persian letters), and not
+whitespace only. Creating an admin requires the calling admin's own password as well, so an unlocked, logged-in browser
+is not enough to add an account.
+
+**Recovery** (direct database access, deliberately not automatic):
+
+- All admins disabled: `UPDATE admin_users SET enabled = TRUE WHERE username = 'your-name';`
+- No admin can log in at all: `DELETE FROM admin_bootstrap;`, then restart once with the bootstrap settings and a
+  username that doesn't exist yet (an existing admin is never overwritten).
+
+**Logging in from a client.** Browsers send cookies automatically, so every state-changing `/api/admin` request,
+including login and logout, must also carry the CSRF token:
+
+1. `GET /api/admin/auth/csrf` sets the `XSRF-TOKEN` cookie (readable by JavaScript).
+2. Send its value in the `X-XSRF-TOKEN` header.
+3. `POST /api/admin/auth/login` with a form-encoded (`application/x-www-form-urlencoded`) `username` and `password`.
+   On success: `200 {username}`, an `HttpOnly`, `SameSite=Strict` `JSESSIONID` cookie, and a new `XSRF-TOKEN` cookie
+   (the old token stops matching). The session id changes on login.
+4. `POST /api/admin/auth/logout` ends the session (`204`) and clears the `XSRF-TOKEN` cookie; get a new one with step 1
+   before logging in again.
+
+Sessions expire after 30 minutes of inactivity and are held in memory, so a backend restart logs every admin out.
+Disabling an admin ends their sessions; changing a password ends that admin's other sessions, and the session that
+made the change stays logged in. Re-enabling an admin doesn't bring old sessions back. These take effect on each
+session's next request (`401 SESSION_EXPIRED`): every admin's `credentials_version` increases on a password change or
+a disable, each session remembers the version it logged in with, and every admin request compares the two in the
+database. A request already in progress when the change commits is not cancelled. A rejected session can still fetch
+a CSRF token, log out, and log in again. The storefront API is unaffected: it needs no session or CSRF token.
+
+Not yet in place: limiting repeated failed logins (password guessing). It is planned for Phase 8 hardening; until
+then, the 12-character minimum and BCrypt's cost are the only brakes.
 
 ### Development catalog data
 
@@ -187,8 +250,11 @@ Behavior worth knowing:
 - **Build-time setting:** `NEXT_PUBLIC_API_BASE_URL` is compiled into the browser bundle, so it is a Docker build
   argument. Leave it empty for this stack; changing it requires rebuilding the frontend image.
 - **Passed-through variables:** containers only receive the variables listed in the Compose file. Of the backend
-  settings, that is only the `DB_*` values, and `DB_HOST`/`DB_PORT` are fixed to the `postgres` service. Setting
-  `CART_COOKIE_SECURE` in `.env` alone has no effect.
+  settings, that is the `DB_*` values (`DB_HOST`/`DB_PORT` are fixed to the `postgres` service),
+  `SESSION_COOKIE_SECURE`, and the optional `ADMIN_BOOTSTRAP_*` values. Setting `CART_COOKIE_SECURE` in `.env` alone
+  has no effect.
+- **First admin:** set `ADMIN_BOOTSTRAP_USERNAME`/`ADMIN_BOOTSTRAP_PASSWORD` in `.env` for the first start, then remove
+  them and recreate the backend container (see [Admin access](#admin-access)).
 - **Catalog data:** the `dev` profile is not active, so the stack contains only what the versioned migrations create,
   including the V2 sample products, and not the development catalog seed.
 
@@ -196,7 +262,7 @@ Before running it on a real server:
 
 - Replace `http://localhost` in `deploy/Caddyfile` with the domain so Caddy can obtain HTTPS certificates, and publish
   ports `80` and `443` publicly.
-- Add `CART_COOKIE_SECURE: "true"` to the `backend` environment.
+- Add `CART_COOKIE_SECURE: "true"` to the `backend` environment and set `SESSION_COOKIE_SECURE=true` in `.env`.
 - Add a restart policy to the services and schedule database backups.
 - Use a strong `DB_PASSWORD` before the first start. PostgreSQL only reads it when the data volume is first created.
 - Deactivate the V2 sample products (admin management arrives in Phase 7).
@@ -221,6 +287,18 @@ Endpoints implemented so far:
 | DELETE | `/api/cart/items/{itemId}` | Remove an item. |
 | POST | `/api/orders` | Place an order from the cart (`cartId` cookie) with the contact/delivery details below. 201 with the order and `Location: /api/orders/{accessToken}`. |
 | GET | `/api/orders/{accessToken}` | The order behind a confirmation link. 404 for an unknown or malformed token. |
+| GET | `/api/admin/auth/csrf` | Public. Sets the `XSRF-TOKEN` cookie (204). |
+| POST | `/api/admin/auth/login` | Public. Form-encoded `username`, `password`. 200 `{username}`; 401 `AUTHENTICATION_FAILED`. |
+| POST | `/api/admin/auth/logout` | Ends the session. 204. |
+| GET | `/api/admin/auth/me` | Admin. The logged-in admin: `{username}`. |
+| PUT | `/api/admin/auth/password` | Admin. `{currentPassword, newPassword}`. 204; 400 with a field error for a wrong current password, or a new password that breaks the rules or equals the current one. |
+| GET | `/api/admin/users` | Admin. All admins, including disabled ones: `[{id, username, enabled, createdAt}]` (never a password or hash). |
+| GET | `/api/admin/users/{id}` | Admin. One admin. 404 if unknown. |
+| POST | `/api/admin/users` | Admin. `{username, password, currentPassword}`, where `currentPassword` is the calling admin's own. 201 with `Location`; 400 with a field error for a wrong `currentPassword`; 409 if the username is taken. New admins start enabled. |
+| PATCH | `/api/admin/users/{id}` | Admin. `{enabled}`. 409 when disabling your own account or the last enabled admin. Admins are disabled, never deleted. |
+
+"Admin" endpoints require a logged-in admin session (401 otherwise) and, for every method other than `GET`, the CSRF
+header (403 `CSRF_INVALID` otherwise).
 
 `GET /api/products` query parameters (all optional):
 
@@ -269,5 +347,9 @@ with `Cache-Control: no-store`.
 
 Errors use a consistent JSON shape (`{timestamp, status, code, message, fieldErrors}`) for both application errors and
 framework-level ones (unmapped routes, wrong HTTP methods, malformed requests), via a global exception handler that hides
-internal exception/database details. Codes: `NOT_FOUND` (404), `CONFLICT` (409), `VALIDATION_ERROR` (400, with
-`fieldErrors`), `REQUEST_ERROR` (other framework-level errors, e.g. unmapped routes or unsupported methods), and `INTERNAL_ERROR` (500).
+internal exception/database details. Codes: `NOT_FOUND` (404), `CONFLICT` (409, also when a database uniqueness rule rejects a
+concurrent duplicate), `VALIDATION_ERROR` (400, with `fieldErrors`), `REQUEST_ERROR` (other framework-level errors,
+e.g. unmapped routes or unsupported methods), and `INTERNAL_ERROR` (500). The admin API adds `UNAUTHORIZED` (401, not
+logged in), `AUTHENTICATION_FAILED` (401, wrong credentials or a disabled account, deliberately indistinguishable),
+`SESSION_EXPIRED` (401, the session was ended by disabling the admin or by a password change), `CSRF_INVALID` (403),
+and `FORBIDDEN` (403).
