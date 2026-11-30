@@ -33,13 +33,24 @@ public class Category {
     protected Category() {
     }
 
-    // Package-private: lets tests in this package build fixture rows directly. Production code has
-    // no create path yet (categories are seeded via Flyway until admin CRUD lands in Phase 7).
+    // Package-private: created by AdminCategoryService, and by tests in this package for fixture rows.
     Category(String name, String slug, String description, String imageUrl, boolean active) {
         this.name = name;
         this.slug = slug;
         this.description = description;
         this.imageUrl = imageUrl;
+        this.active = active;
+    }
+
+    // The image is not edited here: it will be set by an upload, not typed in.
+    void update(String name, String slug, String description) {
+        this.name = name;
+        this.slug = slug;
+        this.description = description;
+    }
+
+    // AdminCategoryService decides whether a change is allowed (no deactivation while products are active).
+    void setActive(boolean active) {
         this.active = active;
     }
 

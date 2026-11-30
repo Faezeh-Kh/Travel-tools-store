@@ -296,6 +296,11 @@ Endpoints implemented so far:
 | GET | `/api/admin/users/{id}` | Admin. One admin. 404 if unknown. |
 | POST | `/api/admin/users` | Admin. `{username, password, currentPassword}`, where `currentPassword` is the calling admin's own. 201 with `Location`; 400 with a field error for a wrong `currentPassword`; 409 if the username is taken. New admins start enabled. |
 | PATCH | `/api/admin/users/{id}` | Admin. `{enabled}`. 409 when disabling your own account or the last enabled admin. Admins are disabled, never deleted. |
+| GET | `/api/admin/categories` | Admin. All categories, including inactive ones: `[{id, name, slug, description, imageUrl, active}]`, ordered by name. |
+| GET | `/api/admin/categories/{id}` | Admin. One category. 404 if unknown. |
+| POST | `/api/admin/categories` | Admin. `{name, slug, description}` (max 100 / 120 / 500 characters; the slug is lowercase letters and digits in words separated by single hyphens, e.g. `camping-lamps`). 201 with `Location`; 409 if the name or slug is taken. New categories start active, without an image. |
+| PUT | `/api/admin/categories/{id}` | Admin. Replaces `{name, slug, description}`, same rules. Changing the slug breaks existing storefront links (`?category=<slug>`). The image and the active flag are not changed. |
+| PATCH | `/api/admin/categories/{id}` | Admin. `{active}`. Deactivating hides the category from `GET /api/categories`; it is a 409 while any of its products is active. Categories are deactivated, never deleted. |
 
 "Admin" endpoints require a logged-in admin session (401 otherwise) and, for every method other than `GET`, the CSRF
 header (403 `CSRF_INVALID` otherwise).
