@@ -70,6 +70,13 @@ Checkout does not lock product rows. Constraint for Phase 7: deactivating a prod
 variant rows (sorted by id), then update the product. It then waits for running checkouts of those variants, and a
 checkout that starts later blocks on the variant locks and reads the product's new state after them.
 
+A category can only be deactivated while none of its products is active (`AdminCategoryService`), so no product on
+sale sits in a hidden category; the storefront, cart, and checkout therefore don't check the category's status. The
+deactivation locks the category row before checking. Constraint for the product admin APIs: creating an active
+product, activating one, or moving an active product into a category must lock that category row first and reject an
+inactive category; otherwise a concurrent deactivation could pass its check. Category images are deferred to the
+image-upload step shared with products.
+
 **Orders:** Assign unique human-readable numbers. Order numbers are sequential and therefore guessable, so an
 order's details are only readable through a separate random access token (the customer's confirmation link). Snapshot productId, productVariantId, productName, variantDescription,
 sku, quantity, unitPrice, totalPrice, and the product's primary image; subsequent catalog changes cannot alter
