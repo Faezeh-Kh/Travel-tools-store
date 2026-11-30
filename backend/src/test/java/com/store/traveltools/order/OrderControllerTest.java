@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -29,11 +30,18 @@ import com.store.traveltools.common.exception.NotFoundException;
 import com.store.traveltools.order.dto.OrderItemResponse;
 import com.store.traveltools.order.dto.OrderResponse;
 import com.store.traveltools.order.dto.PlaceOrderRequest;
+import com.store.traveltools.admin.AdminUserDetailsService;
+import com.store.traveltools.security.SecurityConfig;
 
 // The HTTP contract only. The validation rules themselves are covered in PlaceOrderRequestTest; here one
 // invalid request proves they are applied and shows the shape of the 400.
+@Import(SecurityConfig.class)
 @WebMvcTest(OrderController.class)
 class OrderControllerTest {
+
+    // SecurityConfig needs it; these public endpoints never call it.
+    @MockitoBean
+    private AdminUserDetailsService adminUserDetailsService;
 
     @Autowired
     private MockMvcTester mockMvc;

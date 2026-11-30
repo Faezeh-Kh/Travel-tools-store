@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
@@ -29,13 +30,20 @@ import com.store.traveltools.cart.dto.CartResponse;
 import com.store.traveltools.cart.dto.UpdateCartItemQuantityRequest;
 import com.store.traveltools.common.dto.ErrorResponse;
 import com.store.traveltools.common.dto.FieldErrorDetail;
+import com.store.traveltools.admin.AdminUserDetailsService;
+import com.store.traveltools.security.SecurityConfig;
 
 // new ObjectMapper() rather than @Autowired: this @WebMvcTest slice doesn't expose one (confirmed via
 // an earlier UnsatisfiedDependencyException in ProductControllerTest, which uses the same pattern for
 // the same reason). Harmless while Jackson uses its defaults; if app-level Jackson customization is
 // ever introduced, this and ProductControllerTest would both need revisiting together.
+@Import(SecurityConfig.class)
 @WebMvcTest(CartController.class)
 class CartControllerTest {
+
+    // SecurityConfig needs it; these public endpoints never call it.
+    @MockitoBean
+    private AdminUserDetailsService adminUserDetailsService;
 
     @Autowired
     private MockMvcTester mockMvc;

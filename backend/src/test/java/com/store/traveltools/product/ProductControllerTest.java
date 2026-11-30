@@ -1,6 +1,7 @@
 package com.store.traveltools.product;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.store.traveltools.admin.AdminUserDetailsService;
 import com.store.traveltools.common.dto.ErrorResponse;
 import com.store.traveltools.common.dto.FieldErrorDetail;
 import com.store.traveltools.common.dto.PageResponse;
@@ -9,9 +10,11 @@ import com.store.traveltools.product.dto.ProductDetailResponse;
 import com.store.traveltools.product.dto.ProductSearchRequest;
 import com.store.traveltools.product.dto.ProductSummaryResponse;
 import com.store.traveltools.product.dto.ProductVariantResponse;
+import com.store.traveltools.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -25,8 +28,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 
+@Import(SecurityConfig.class)
 @WebMvcTest(ProductController.class)
 class ProductControllerTest {
+
+    // SecurityConfig needs it; these public endpoints never call it.
+    @MockitoBean
+    private AdminUserDetailsService adminUserDetailsService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     @Autowired
