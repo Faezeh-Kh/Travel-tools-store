@@ -14,6 +14,14 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
 
     List<ProductVariant> findByProductIdAndActiveTrueOrderByIdAsc(Long productId);
 
+    List<ProductVariant> findByProductIdOrderByIdAsc(Long productId);
+
+    // SELECT ... FOR UPDATE on all of a product's variants, sorted by id like checkout's lockAllByIdOrderById, so
+    // the two take overlapping locks in the same order. Used by product deactivation to wait for running checkouts.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select v from ProductVariant v where v.product.id = :productId order by v.id")
+    List<ProductVariant> lockAllByProductIdOrderById(Long productId);
+
     Optional<ProductVariant> findByIdAndActiveTrue(Long id);
 
     // SELECT ... FOR UPDATE on every requested variant, used by checkout so that two checkouts touching

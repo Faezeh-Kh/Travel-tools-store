@@ -67,8 +67,7 @@ public class Product {
     protected Product() {
     }
 
-    // Package-private: lets tests in this package build fixture rows directly. Production code has
-    // no create path yet (products are seeded via Flyway until admin CRUD lands in Phase 7).
+    // Package-private: created by AdminProductService, and by tests in this package for fixture rows.
     Product(Category category, String name, String slug, String shortDescription, String description,
             List<String> images, Map<String, String> specifications, boolean active) {
         this.category = category;
@@ -78,6 +77,22 @@ public class Product {
         this.description = description;
         this.images = images;
         this.specifications = specifications;
+        this.active = active;
+    }
+
+    // The images are not edited here: they will be set by an upload, not typed in.
+    void update(Category category, String name, String slug, String shortDescription, String description,
+            Map<String, String> specifications) {
+        this.category = category;
+        this.name = name;
+        this.slug = slug;
+        this.shortDescription = shortDescription;
+        this.description = description;
+        this.specifications = specifications;
+    }
+
+    // AdminProductService decides whether a change is allowed and takes the locks it needs.
+    void setActive(boolean active) {
         this.active = active;
     }
 
