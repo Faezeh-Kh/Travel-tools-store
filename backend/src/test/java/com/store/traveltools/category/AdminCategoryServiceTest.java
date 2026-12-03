@@ -142,17 +142,20 @@ class AdminCategoryServiceTest extends AbstractIntegrationTest {
     void updateCategory_rejectsANameOrSlugTakenByAnotherCategory_andChangesNothing() {
         Category category = createCategory(true);
         Category other = createCategory(true);
+        // Copied first: category is the instance Hibernate manages, so it would show any change made before a throw.
+        String originalName = category.getName();
+        String originalSlug = category.getSlug();
 
         assertThatThrownBy(() -> adminCategoryService.updateCategory(category.getId(),
-                new CategoryRequest(other.getName(), category.getSlug(), "Changed.")))
+                new CategoryRequest(other.getName(), originalSlug, "Changed.")))
                 .isInstanceOf(ConflictException.class);
         assertThatThrownBy(() -> adminCategoryService.updateCategory(category.getId(),
-                new CategoryRequest(category.getName(), other.getSlug(), "Changed.")))
+                new CategoryRequest(originalName, other.getSlug(), "Changed.")))
                 .isInstanceOf(ConflictException.class);
 
         Category stored = stored(category.getId());
-        assertThat(stored.getName()).isEqualTo(category.getName());
-        assertThat(stored.getSlug()).isEqualTo(category.getSlug());
+        assertThat(stored.getName()).isEqualTo(originalName);
+        assertThat(stored.getSlug()).isEqualTo(originalSlug);
         assertThat(stored.getDescription()).isEqualTo("Fixture.");
     }
 

@@ -66,16 +66,30 @@ return its quantities to stock. Items are priced at checkout time; if a price ch
 submitting, the order uses the new price (shown on the confirmation). Known limitation, accepted while there is no
 payment step: a guard would have the client send the total it displayed and reject a mismatch.
 
-Checkout does not lock product rows. Constraint for Phase 7: deactivating a product must first lock that product's
-variant rows (sorted by id), then update the product. It then waits for running checkouts of those variants, and a
+Checkout does not lock product rows. Deactivating a product (`AdminProductService`) therefore first locks that
+product's variant rows (sorted by id), then the product. It waits for running checkouts of those variants, and a
 checkout that starts later blocks on the variant locks and reads the product's new state after them.
 
 A category can only be deactivated while none of its products is active (`AdminCategoryService`), so no product on
 sale sits in a hidden category; the storefront, cart, and checkout therefore don't check the category's status. The
-deactivation locks the category row before checking. Constraint for the product admin APIs: creating an active
-product, activating one, or moving an active product into a category must lock that category row first and reject an
-inactive category; otherwise a concurrent deactivation could pass its check. Category images are deferred to the
-image-upload step shared with products.
+deactivation locks the category row before checking. Activating a product, or moving an active product into another
+category, locks that category row first and rejects an inactive category, so one of the two always sees the other.
+New products start inactive and may be prepared in an inactive category. An active product may have no active
+variant: the storefront lists it as unavailable, so neither activating a product nor deactivating its last variant
+checks the other. Category and product images are deferred to the image-upload step, after order management.
+
+**Admin locks:** every admin change of a category, product, or variant locks the row it changes - Hibernate's UPDATE
+writes every column, so an unlocked change could write back fields another one changed meanwhile (for a variant, the
+stock a checkout just reduced). Locks are always taken in the order cart -> category -> variants (sorted by id) ->
+product, which no operation reverses, so they can't deadlock: checkout takes cart -> variants; product deactivation
+variants -> product; product activation and moves category -> product. Variant changes lock that variant, then the
+product if they need it, never further variants; creating a variant locks its product, so it waits for a running
+product deactivation. Stock is edited as an absolute value under the variant lock.
+
+Known limitation, accepted for the MVP: the locks serialize concurrent requests, but an edit (PUT) sent from a form
+loaded long ago still overwrites changes committed since then (last write wins). The damage is limited to the fields
+the PUT replaces - status, images, variants, price, and stock have their own endpoints. A version column that the
+admin UI sends back with each edit would turn this into a 409; add it together with the admin UI.
 
 **Orders:** Assign unique human-readable numbers. Order numbers are sequential and therefore guessable, so an
 order's details are only readable through a separate random access token (the customer's confirmation link). Snapshot productId, productVariantId, productName, variantDescription,

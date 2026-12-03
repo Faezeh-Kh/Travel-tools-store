@@ -46,9 +46,9 @@ public class OrderService {
     //    (that one then finds the cart empty, so a double click can't create two orders).
     // 2. The cart's variant rows, sorted by id, before anything else loads them, so the stock read below
     //    is the value at lock time and concurrent checkouts can't both sell the same last unit.
-    // Product rows are not locked: deactivating a product while a checkout runs could still let that
-    // checkout through. There is no admin path that deactivates products yet; PROJECT.md records how the
-    // Phase 7 one must lock to stay compatible with this.
+    // Product rows are not locked. Product deactivation (AdminProductService) locks the product's variants
+    // first, so it waits for a checkout already holding them; a checkout that starts later waits for the
+    // deactivation and then reads the product - only after its variant locks - as inactive.
     @Transactional
     public OrderResponse placeOrder(UUID cartId, PlaceOrderRequest request) {
         Cart cart = lockCart(cartId);
