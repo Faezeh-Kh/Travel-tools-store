@@ -2,9 +2,7 @@ package com.store.traveltools.order;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +18,7 @@ import com.store.traveltools.order.dto.OrderResponse;
 import com.store.traveltools.order.dto.PlaceOrderRequest;
 import com.store.traveltools.product.Product;
 import com.store.traveltools.product.ProductVariant;
+import com.store.traveltools.product.ProductRepository;
 import com.store.traveltools.product.ProductVariantRepository;
 
 @Service
@@ -34,13 +33,16 @@ public class OrderService {
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final ProductRepository productRepository;
 
     public OrderService(OrderRepository orderRepository, CartRepository cartRepository,
-            CartItemRepository cartItemRepository, ProductVariantRepository productVariantRepository) {
+            CartItemRepository cartItemRepository, ProductVariantRepository productVariantRepository,
+            ProductRepository productRepository) {
         this.orderRepository = orderRepository;
         this.cartRepository = cartRepository;
         this.cartItemRepository = cartItemRepository;
         this.productVariantRepository = productVariantRepository;
+        this.productRepository = productRepository;
     }
 
     // Turns the cart into an order in one transaction: either everything below happens (stock reduced,
@@ -51,9 +53,12 @@ public class OrderService {
     //    (that one then finds the cart empty, so a double click can't create two orders).
     // 2. The cart's variant rows, sorted by id, before anything else loads them, so the stock read below
     //    is the value at lock time and concurrent checkouts can't both sell the same last unit.
-    // Product rows are not locked. Product deactivation (AdminProductService) locks the product's variants
-    // first, so it waits for a checkout already holding them; a checkout that starts later waits for the
-    // deactivation and then reads the product - only after its variant locks - as inactive.
+    // 3. Their products, sorted by id, with a shared lock (FOR SHARE): checkouts don't block each other, but a
+    //    product status change (FOR UPDATE, AdminProductService) and a checkout wait for each other. So a
+    //    checkout reads the product's status as committed - never one a deactivation is about to change - even
+    //    for a variant created after that deactivation locked the product's existing variants.
+    // The order cart -> variants -> products is the one in PROJECT.md, so these locks can't deadlock with
+    // admin changes.
     @Transactional
     public OrderResponse placeOrder(UUID cartId, PlaceOrderRequest request) {
         Cart cart = lockCart(cartId);
@@ -62,6 +67,10 @@ public class OrderService {
             throw new ConflictException("The cart is empty.");
         }
         List<ProductVariant> lockedVariants = productVariantRepository.lockAllByIdOrderById(variantIds);
+        productRepository.lockAllForShareByIdOrderById(lockedVariants.stream()
+                .map(variant -> variant.getProduct().getId())
+                .distinct()
+                .toList());
         // Cannot happen while cart_items' foreign key blocks deleting a variant that is in a cart and every cart
         // change takes the cart lock held above. If it ever does, that is a data bug, not something the
         // customer did, so it fails as a 500 rather than a "no longer available" 409.
@@ -125,16 +134,8 @@ public class OrderService {
         // Same "first image is primary" convention as the catalog and the cart.
         String primaryImage = product.getImages().isEmpty() ? null : product.getImages().get(0);
         return new OrderItem(product.getId(), variant.getId(), product.getName(),
-                describeVariant(variant.getAttributes()), primaryImage, variant.getSku(), quantity,
+                ProductVariant.describe(variant.getAttributes()), primaryImage, variant.getSku(), quantity,
                 variant.getPrice());
-    }
-
-    // e.g. {"رنگ": "سبز", "ظرفیت": "۴۰ لیتر"} -> "رنگ: سبز، ظرفیت: ۴۰ لیتر"; a variant without
-    // attributes (a product's single default variant) gets an empty description.
-    static String describeVariant(Map<String, String> attributes) {
-        return attributes.entrySet().stream()
-                .map(entry -> entry.getKey() + ": " + entry.getValue())
-                .collect(Collectors.joining("، "));
     }
 
     private static String blankToNull(String value) {
