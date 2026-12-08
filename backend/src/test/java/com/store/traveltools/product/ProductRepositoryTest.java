@@ -68,6 +68,9 @@ class ProductRepositoryTest extends AbstractIntegrationTest {
                 new ProductVariant(product, sku, Map.of(), price, stock, active));
     }
 
+    // Callers pass this test's category (except where the category filter itself is the subject): other test
+    // classes commit active products to the shared database, enough of them would push these fixtures off the
+    // first page.
     private Page<ProductCatalogRow> search(String search, String category, boolean inStockOnly, ProductSort sort) {
         String sortName = sort == null ? null : sort.name();
         return productRepository.search(search, category, inStockOnly, sortName, PageRequest.of(0, 20));
@@ -80,7 +83,7 @@ class ProductRepositoryTest extends AbstractIntegrationTest {
         Product inactive = productRepository.saveAndFlush(new Product(testCategory, "Test Inactive Product",
                 "test-inactive-product-search", "Short.", "Full.", List.of(), Map.of(), false));
 
-        Page<ProductCatalogRow> result = search(null, null, false, null);
+        Page<ProductCatalogRow> result = search(null, testCategory.getSlug(), false, null);
 
         assertThat(result.getContent()).extracting(ProductCatalogRow::getId)
                 .contains(active.getId())
@@ -98,7 +101,7 @@ class ProductRepositoryTest extends AbstractIntegrationTest {
         createVariant(noMatch, "TEST-NO-MATCH-NAME", new BigDecimal("100.00"), 5, true);
 
         // Uppercase search term against a mixed-case name proves case-insensitivity, not just partial match.
-        Page<ProductCatalogRow> result = search("TENT", null, false, null);
+        Page<ProductCatalogRow> result = search("TENT", testCategory.getSlug(), false, null);
 
         assertThat(result.getContent()).extracting(ProductCatalogRow::getId)
                 .contains(matchByName.getId())
@@ -117,7 +120,7 @@ class ProductRepositoryTest extends AbstractIntegrationTest {
                 List.of(), Map.of(), true));
         createVariant(noMatch, "TEST-NO-MATCH-DESC", new BigDecimal("100.00"), 5, true);
 
-        Page<ProductCatalogRow> result = search("TENT", null, false, null);
+        Page<ProductCatalogRow> result = search("TENT", testCategory.getSlug(), false, null);
 
         assertThat(result.getContent()).extracting(ProductCatalogRow::getId)
                 .contains(matchByDescription.getId())
@@ -130,13 +133,13 @@ class ProductRepositoryTest extends AbstractIntegrationTest {
         // Only an inactive variant exists, so the LEFT JOIN to active variants produces no matching rows.
         createVariant(noActiveVariants, "TEST-NO-ACTIVE-VARIANTS", new BigDecimal("100.00"), 5, false);
 
-        ProductCatalogRow row = search(null, null, false, null).getContent().stream()
+        ProductCatalogRow row = search(null, testCategory.getSlug(), false, null).getContent().stream()
                 .filter(r -> r.getId().equals(noActiveVariants.getId()))
                 .findFirst().orElseThrow();
         assertThat(row.getMinPrice()).isNull();
         assertThat(row.getMaxPrice()).isNull();
 
-        Page<ProductCatalogRow> withInStockFilter = search(null, null, true, null);
+        Page<ProductCatalogRow> withInStockFilter = search(null, testCategory.getSlug(), true, null);
         assertThat(withInStockFilter.getContent()).extracting(ProductCatalogRow::getId)
                 .doesNotContain(noActiveVariants.getId());
     }
@@ -162,8 +165,8 @@ class ProductRepositoryTest extends AbstractIntegrationTest {
         Product inStock = createProduct(testCategory, "Test In Stock Product", "test-in-stock");
         createVariant(inStock, "TEST-IN-STOCK", new BigDecimal("100.00"), 3, true);
 
-        Page<ProductCatalogRow> withFilter = search(null, null, true, null);
-        Page<ProductCatalogRow> withoutFilter = search(null, null, false, null);
+        Page<ProductCatalogRow> withFilter = search(null, testCategory.getSlug(), true, null);
+        Page<ProductCatalogRow> withoutFilter = search(null, testCategory.getSlug(), false, null);
 
         assertThat(withFilter.getContent()).extracting(ProductCatalogRow::getId)
                 .contains(inStock.getId())
@@ -183,7 +186,7 @@ class ProductRepositoryTest extends AbstractIntegrationTest {
         createVariant(product, "TEST-PRICE-HIGH", new BigDecimal("150.00"), 5, true);
         createVariant(product, "TEST-PRICE-INACTIVE", new BigDecimal("9999.00"), 5, false);
 
-        ProductCatalogRow row = search(null, null, false, null).getContent().stream()
+        ProductCatalogRow row = search(null, testCategory.getSlug(), false, null).getContent().stream()
                 .filter(r -> r.getId().equals(product.getId()))
                 .findFirst().orElseThrow();
 
@@ -202,8 +205,6 @@ class ProductRepositoryTest extends AbstractIntegrationTest {
         Product single = createProduct(testCategory, "Test Single Variant Product Asc", "test-sort-single-asc");
         createVariant(single, "TEST-SORT-SINGLE-ASC", new BigDecimal("100.00"), 5, true);
 
-        // Scoped to this test's category: other tests commit products to the shared database, enough of
-        // them would push these two off the first page.
         List<Long> order = search(null, testCategory.getSlug(), false, ProductSort.PRICE_ASC).getContent().stream()
                 .map(ProductCatalogRow::getId).toList();
 
@@ -235,7 +236,7 @@ class ProductRepositoryTest extends AbstractIntegrationTest {
         Product newer = createProduct(testCategory, "Test Newer Product", "test-sort-newer");
         createVariant(newer, "TEST-SORT-NEWER", new BigDecimal("100.00"), 5, true);
 
-        List<Long> order = search(null, null, false, ProductSort.NEWEST).getContent().stream()
+        List<Long> order = search(null, testCategory.getSlug(), false, ProductSort.NEWEST).getContent().stream()
                 .map(ProductCatalogRow::getId).toList();
 
         assertThat(order.indexOf(newer.getId())).isLessThan(order.indexOf(older.getId()));
@@ -250,7 +251,7 @@ class ProductRepositoryTest extends AbstractIntegrationTest {
         Product first = createProduct(testCategory, "Test Sort Default A", "test-sort-default-a");
         createVariant(first, "TEST-SORT-DEFAULT-A", new BigDecimal("100.00"), 5, true);
 
-        List<Long> ids = search(null, null, false, null).getContent().stream()
+        List<Long> ids = search(null, testCategory.getSlug(), false, null).getContent().stream()
                 .map(ProductCatalogRow::getId)
                 .filter(id -> id.equals(first.getId()) || id.equals(second.getId()))
                 .toList();

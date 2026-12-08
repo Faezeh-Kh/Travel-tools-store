@@ -30,5 +30,7 @@ class OpenApiDocumentationTest extends AbstractIntegrationTest {
         json.extractingPath("$.paths['/api/admin/users'].get.security[0]").asMap().containsKey("adminSession");
         json.extractingPath("$.paths['/api/admin/categories'].post.security[0]").asMap().containsKey("adminSession");
         json.extractingPath("$.paths['/api/admin/products'].post.security[0]").asMap().containsKey("adminSession");
+        json.extractingPath("$.paths['/api/admin/products/{productId}/variants'].post.security[0]").asMap()
+                .containsKey("adminSession");
     }
 }

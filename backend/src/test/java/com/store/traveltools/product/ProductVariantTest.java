@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,31 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ProductVariantTest {
+
+    // Admins replace the stock through AdminVariantService; the entity still refuses a negative value, like
+    // decreaseStock does, in case a caller skips the request validation.
+    @Test
+    void setStockQuantity_acceptsZeroAndMore_andRejectsNegativeValues() {
+        ProductVariant variant = variantWithStock(5);
+
+        variant.setStockQuantity(0);
+        assertThat(variant.getStockQuantity()).isZero();
+        variant.setStockQuantity(12);
+        assertThat(variant.getStockQuantity()).isEqualTo(12);
+
+        assertThatThrownBy(() -> variant.setStockQuantity(-1)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(variant.getStockQuantity()).isEqualTo(12);
+    }
+
+    @Test
+    void describe_joinsAttributesInOrder_andIsEmptyWithoutAttributes() {
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("رنگ", "سبز");
+        attributes.put("سایز", "L");
+
+        assertThat(ProductVariant.describe(attributes)).isEqualTo("رنگ: سبز، سایز: L");
+        assertThat(ProductVariant.describe(Map.of())).isEmpty();
+    }
 
     private static ProductVariant variantWithStock(int stock) {
         return new ProductVariant(null, "SKU-1", Map.of(), new BigDecimal("100.00"), stock, true);
