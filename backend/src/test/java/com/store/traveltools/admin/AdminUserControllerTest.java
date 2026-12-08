@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 
@@ -205,8 +206,10 @@ class AdminUserControllerTest {
     @Test
     @WithMockUser(roles = "ADMIN")
     void createAdmin_losingASimultaneousCreation_returns409() {
+        // Shaped like the real one: the PostgreSQL SQLException (SQL state 23505, unique violation) is the cause.
         given(adminUserService.createAdmin(any(), anyString())).willThrow(new DataIntegrityViolationException(
-                "duplicate key value violates unique constraint \"uq_admin_users_username\""));
+                "could not execute statement", new SQLException(
+                        "duplicate key value violates unique constraint \"uq_admin_users_username\"", "23505")));
 
         var result = mockMvc.post().uri("/api/admin/users").with(csrf().asHeader()).session(adminSession())
                 .contentType(MediaType.APPLICATION_JSON)

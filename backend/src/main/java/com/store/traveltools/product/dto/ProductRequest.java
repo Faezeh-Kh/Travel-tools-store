@@ -1,6 +1,5 @@
 package com.store.traveltools.product.dto;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 import jakarta.validation.constraints.NotBlank;
@@ -21,13 +20,9 @@ public record ProductRequest(
         @NotBlank @Size(max = 300) String shortDescription,
         @NotBlank @Size(max = 5000) String description,
         @Size(max = 50)
-        Map<@NotBlank @Size(max = 100) @Pattern(regexp = SPECIFICATION_KEY_PATTERN,
-                message = "Must not start or end with whitespace.") String,
+        Map<@NotBlank @Size(max = 100) @Pattern(regexp = KeyValueEntries.KEY_PATTERN,
+                message = KeyValueEntries.KEY_MESSAGE) String,
                 @NotBlank @Size(max = 500) String> specifications) {
-
-    // No whitespace at either end. Keys are checked rather than trimmed: trimming could turn two keys into the same
-    // one (" weight" and "weight") and silently drop one of the values.
-    public static final String SPECIFICATION_KEY_PATTERN = "^(?s)\\S(.*\\S)?$";
 
     // Normalized before validation (Jackson builds the record first). Missing specifications mean none.
     public ProductRequest {
@@ -35,11 +30,7 @@ public record ProductRequest(
         slug = Slugs.normalize(slug);
         shortDescription = strip(shortDescription);
         description = strip(description);
-        Map<String, String> normalized = new LinkedHashMap<>();
-        if (specifications != null) {
-            specifications.forEach((key, value) -> normalized.put(key, strip(value)));
-        }
-        specifications = normalized;
+        specifications = KeyValueEntries.trimValues(specifications);
     }
 
     private static String strip(String value) {

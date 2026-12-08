@@ -1,6 +1,8 @@
 package com.store.traveltools.product;
 
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -25,6 +27,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id = :id")
     Optional<Product> lockById(@Param("id") Long id);
+
+    // SELECT ... FOR SHARE, used by checkout after it has locked the variants (OrderService): concurrent checkouts
+    // share it, but it waits for - and blocks - a product status change, which takes FOR UPDATE.
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select p from Product p where p.id in :ids order by p.id")
+    List<Product> lockAllForShareByIdOrderById(@Param("ids") Collection<Long> ids);
 
     // Just the id, so the product isn't loaded into the persistence context before it is locked.
     @Query("select p.category.id from Product p where p.id = :id")

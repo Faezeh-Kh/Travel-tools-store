@@ -3,6 +3,7 @@ package com.store.traveltools.product;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -58,8 +59,7 @@ public class ProductVariant {
     protected ProductVariant() {
     }
 
-    // Package-private: lets tests in this package build fixture rows directly. Production code has
-    // no create path yet (variants are seeded via Flyway until admin CRUD lands in Phase 7).
+    // Package-private: created by AdminVariantService, and by tests in this package for fixture rows.
     ProductVariant(Product product, String sku, Map<String, String> attributes, BigDecimal price,
             Integer stockQuantity, boolean active) {
         this.product = product;
@@ -67,6 +67,37 @@ public class ProductVariant {
         this.attributes = attributes;
         this.price = price;
         this.stockQuantity = stockQuantity;
+        this.active = active;
+    }
+
+    // The text an order stores for this variant (order_items.variant_description, VARCHAR(500)), e.g.
+    // {"رنگ": "سبز", "ظرفیت": "۴۰ لیتر"} -> "رنگ: سبز، ظرفیت: ۴۰ لیتر". A variant without attributes (a product's
+    // single default variant) gets an empty description. Admin changes keep it within the column
+    // (AdminVariantService), so checkout can always store it.
+    public static String describe(Map<String, String> attributes) {
+        return attributes.entrySet().stream()
+                .map(entry -> entry.getKey() + ": " + entry.getValue())
+                .collect(Collectors.joining("، "));
+    }
+
+    // The fields an admin edits together. Stock and status have their own operations.
+    void update(String sku, Map<String, String> attributes, BigDecimal price) {
+        this.sku = sku;
+        this.attributes = attributes;
+        this.price = price;
+    }
+
+    // The value an admin counted; AdminVariantService holds the row lock and checks the value the admin saw, so a
+    // checkout's reduction is never written over unnoticed. Like decreaseStock, it keeps stock non-negative even if
+    // a caller skips the request validation.
+    void setStockQuantity(int stockQuantity) {
+        if (stockQuantity < 0) {
+            throw new IllegalArgumentException("Stock can't be negative: " + stockQuantity);
+        }
+        this.stockQuantity = stockQuantity;
+    }
+
+    void setActive(boolean active) {
         this.active = active;
     }
 

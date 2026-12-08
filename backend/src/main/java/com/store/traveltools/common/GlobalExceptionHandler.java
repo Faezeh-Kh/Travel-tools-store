@@ -1,5 +1,6 @@
 package com.store.traveltools.common;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.List;
 
@@ -29,6 +30,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    // PostgreSQL's SQL state for a unique constraint violation.
+    private static final String UNIQUE_VIOLATION = "23505";
+
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<Object> handleNotFound(NotFoundException ex) {
         ErrorResponse body = new ErrorResponse(
@@ -53,16 +57,33 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
-    // A database constraint rejected a write that the service's own checks let through - typically two
-    // requests creating the same unique value at the same moment. The message stays generic: the
-    // exception's own text contains database details (constraint names, values) that must not leak.
+    // A unique constraint rejected a write that the service's own "already exists?" check let through: two
+    // requests used the same unique value at the same moment. That is a conflict (409). Any other integrity
+    // violation - a CHECK, foreign key or NOT NULL constraint - means the service let invalid data through,
+    // which is a bug, not something the client can resolve, so it is handled like any unexpected error (500).
+    // Either way the message stays generic: the exception's own text contains database details (constraint
+    // names, values) that must not leak.
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Object> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
-        log.debug("Data integrity violation", ex);
+        if (!isUniqueViolation(ex)) {
+            return handleUnexpected(ex);
+        }
+        log.debug("Unique constraint violation", ex);
         ErrorResponse body = new ErrorResponse(
                 Instant.now(), HttpStatus.CONFLICT.value(), "CONFLICT",
                 "The request conflicts with existing data.", List.of());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    // Spring's JPA translation reports every constraint violation as a plain DataIntegrityViolationException;
+    // the SQL state of the underlying SQLException (23505 = unique_violation) tells them apart.
+    private static boolean isUniqueViolation(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sqlException && UNIQUE_VIOLATION.equals(sqlException.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(Exception.class)

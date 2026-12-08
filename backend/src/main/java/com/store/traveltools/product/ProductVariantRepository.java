@@ -16,6 +16,16 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
 
     List<ProductVariant> findByProductIdOrderByIdAsc(Long productId);
 
+    boolean existsBySku(String sku);
+
+    boolean existsBySkuAndIdNot(String sku, Long id);
+
+    // SELECT ... FOR UPDATE on one variant, taken by every admin change of it (AdminVariantService). Checkout locks
+    // the same rows, so an admin change waits for a running checkout and the next checkout sees the change.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select v from ProductVariant v where v.id = :id")
+    Optional<ProductVariant> lockById(Long id);
+
     // SELECT ... FOR UPDATE on all of a product's variants, sorted by id like checkout's lockAllByIdOrderById, so
     // the two take overlapping locks in the same order. Used by product deactivation to wait for running checkouts.
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -38,6 +38,7 @@ import com.store.traveltools.order.dto.OrderResponse;
 import com.store.traveltools.order.dto.PlaceOrderRequest;
 import com.store.traveltools.product.Product;
 import com.store.traveltools.product.ProductVariant;
+import com.store.traveltools.product.ProductRepository;
 import com.store.traveltools.product.ProductVariantRepository;
 
 // Cart, CartItem, Product and ProductVariant belong to other packages and are mocked; Order/OrderItem are
@@ -62,13 +63,17 @@ class OrderServiceTest {
     @Mock
     private ProductVariantRepository productVariantRepository;
 
+    @Mock
+    private ProductRepository productRepository;
+
     private OrderService orderService;
 
     private final UUID cartId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        orderService = new OrderService(orderRepository, cartRepository, cartItemRepository, productVariantRepository);
+        orderService = new OrderService(orderRepository, cartRepository, cartItemRepository, productVariantRepository,
+                productRepository);
     }
 
     // lenient(): helpers stub every field a variant might need; which ones a test reads varies (e.g. a
@@ -180,16 +185,17 @@ class OrderServiceTest {
     // Regression guard for the lock ordering described on placeOrder: the variants must be locked
     // before the cart items (and with them the variants) are loaded.
     @Test
-    void placeOrder_locksTheCartThenTheVariantsBeforeLoadingTheCartItems() {
+    void placeOrder_locksTheCartThenTheVariantsThenTheProductsBeforeLoadingTheCartItems() {
         ProductVariant variant = mockVariant(1L, "SKU-1", "100.00", 10);
         givenCart(List.of(mockCartItem(variant, 1)));
 
         orderService.placeOrder(cartId, REQUEST);
 
-        InOrder order = inOrder(cartRepository, cartItemRepository, productVariantRepository);
+        InOrder order = inOrder(cartRepository, cartItemRepository, productVariantRepository, productRepository);
         order.verify(cartRepository).lockById(cartId);
         order.verify(cartItemRepository).findProductVariantIdsByCartId(cartId);
         order.verify(productVariantRepository).lockAllByIdOrderById(List.of(1L));
+        order.verify(productRepository).lockAllForShareByIdOrderById(List.of(10L));
         order.verify(cartItemRepository).findByCartIdOrderByIdAsc(cartId);
     }
 
@@ -258,6 +264,30 @@ class OrderServiceTest {
         verify(cartItemRepository, never()).deleteAll(any());
     }
 
+    // The order and line totals are NUMERIC(12, 2): up to 9,999,999,999.99. Exactly that total is accepted.
+    @Test
+    void placeOrder_acceptsAnOrderTotalAtTheColumnLimit() {
+        ProductVariant expensive = mockVariant(1L, "SKU-1", "99999999.99", 1000);
+        ProductVariant cheap = mockVariant(2L, "SKU-2", "0.99", 10);
+        givenCart(List.of(mockCartItem(expensive, 100), mockCartItem(cheap, 1)));
+
+        assertThat(orderService.placeOrder(cartId, REQUEST).totalPrice()).isEqualByComparingTo("9999999999.99");
+    }
+
+    // One cent more would overflow the columns: a clear 409 instead of a database error, and nothing is saved.
+    @Test
+    void placeOrder_rejectsAnOrderTotalOverTheColumnLimit_andSavesNothing() {
+        ProductVariant expensive = mockVariant(1L, "SKU-1", "99999999.99", 1000);
+        ProductVariant cheap = mockVariant(2L, "SKU-2", "1.00", 10);
+        givenCart(List.of(mockCartItem(expensive, 100), mockCartItem(cheap, 1)));
+
+        assertThatThrownBy(() -> orderService.placeOrder(cartId, REQUEST))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("too large");
+        verify(orderRepository, never()).save(any());
+        verify(cartItemRepository, never()).deleteAll(any());
+    }
+
     @Test
     void placeOrder_allowsBuyingExactlyTheRemainingStock() {
         ProductVariant variant = mockVariant(1L, "SKU-1", "100.00", 3);
@@ -288,16 +318,6 @@ class OrderServiceTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("SKU-1");
         verify(orderRepository, never()).save(any());
-    }
-
-    @Test
-    void describeVariant_joinsAttributesInOrderAndIsEmptyWithoutAttributes() {
-        Map<String, String> attributes = new LinkedHashMap<>();
-        attributes.put("رنگ", "سبز");
-        attributes.put("سایز", "L");
-
-        assertThat(OrderService.describeVariant(attributes)).isEqualTo("رنگ: سبز، سایز: L");
-        assertThat(OrderService.describeVariant(Map.of())).isEmpty();
     }
 
     @Test

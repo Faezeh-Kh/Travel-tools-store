@@ -66,9 +66,11 @@ return its quantities to stock. Items are priced at checkout time; if a price ch
 submitting, the order uses the new price (shown on the confirmation). Known limitation, accepted while there is no
 payment step: a guard would have the client send the total it displayed and reject a mismatch.
 
-Checkout does not lock product rows. Deactivating a product (`AdminProductService`) therefore first locks that
-product's variant rows (sorted by id), then the product. It waits for running checkouts of those variants, and a
-checkout that starts later blocks on the variant locks and reads the product's new state after them.
+Deactivating a product (`AdminProductService`) first locks that product's variant rows (sorted by id), then the
+product. Checkout, after its variant locks, takes a shared lock (FOR SHARE) on their products: checkouts don't block
+each other, but a checkout and a product status change wait for each other, so a checkout never sells based on a
+product status that a deactivation is about to change - also for a variant created after the deactivation locked
+the product's existing variants.
 
 A category can only be deactivated while none of its products is active (`AdminCategoryService`), so no product on
 sale sits in a hidden category; the storefront, cart, and checkout therefore don't check the category's status. The
@@ -81,15 +83,25 @@ checks the other. Category and product images are deferred to the image-upload s
 **Admin locks:** every admin change of a category, product, or variant locks the row it changes - Hibernate's UPDATE
 writes every column, so an unlocked change could write back fields another one changed meanwhile (for a variant, the
 stock a checkout just reduced). Locks are always taken in the order cart -> category -> variants (sorted by id) ->
-product, which no operation reverses, so they can't deadlock: checkout takes cart -> variants; product deactivation
-variants -> product; product activation and moves category -> product. Variant changes lock that variant, then the
+product, which no operation reverses, so they can't deadlock: checkout takes cart -> variants -> products (shared);
+product deactivation variants -> product; product activation and moves category -> product. Variant changes lock that variant, then the
 product if they need it, never further variants; creating a variant locks its product, so it waits for a running
-product deactivation. Stock is edited as an absolute value under the variant lock.
+product deactivation. Stock is set to the counted value under the variant lock, but only if it still equals the
+value the admin saw (`expectedStockQuantity`); a sale or another admin's change in between makes the count outdated,
+and the update is rejected (409) instead of silently replacing the newer value. Stock means available to sell, not
+the physical count: checkout reduces it when an order is placed, so units of orders not yet shipped are still on the
+shelf but no longer in stock.
+
+Variants (`AdminVariantService`) start active. Their price is above zero. No two variants of a product have the same
+attributes (inactive ones included), checked under the product lock. Their attributes, as "name: value" text, fit an
+order's variant description (500 characters), so checkout can always store them. Checkout rejects an order whose
+total exceeds its NUMERIC(12, 2) columns with a 409, since a cart line's quantity is limited only by stock.
 
 Known limitation, accepted for the MVP: the locks serialize concurrent requests, but an edit (PUT) sent from a form
 loaded long ago still overwrites changes committed since then (last write wins). The damage is limited to the fields
-the PUT replaces - status, images, variants, price, and stock have their own endpoints. A version column that the
-admin UI sends back with each edit would turn this into a 409; add it together with the admin UI.
+each PUT replaces - a product's descriptive fields, a variant's SKU, attributes, and price - because status, images,
+and stock have their own endpoints. A version column that the admin UI sends back with each edit would turn this
+into a 409; add it together with the admin UI.
 
 **Orders:** Assign unique human-readable numbers. Order numbers are sequential and therefore guessable, so an
 order's details are only readable through a separate random access token (the customer's confirmation link). Snapshot productId, productVariantId, productName, variantDescription,
