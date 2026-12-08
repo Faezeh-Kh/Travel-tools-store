@@ -1,5 +1,6 @@
 package com.store.traveltools.order;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -24,6 +25,10 @@ import com.store.traveltools.product.ProductVariantRepository;
 @Service
 @Transactional(readOnly = true)
 public class OrderService {
+
+    // The largest value of order_items.total_price and orders.total_price, both NUMERIC(12, 2). A cart line has no
+    // quantity limit except stock, so a large quantity of an expensive variant could otherwise overflow them.
+    static final BigDecimal MAX_ORDER_TOTAL = new BigDecimal("9999999999.99");
 
     private final OrderRepository orderRepository;
     private final CartRepository cartRepository;
@@ -76,6 +81,10 @@ public class OrderService {
             requirePurchasable(variant, quantity);
             variant.decreaseStock(quantity);
             order.addItem(toOrderItem(variant, quantity));
+        }
+        // Each line total is at most the order total (prices are never negative), so this covers both columns.
+        if (order.getTotalPrice().compareTo(MAX_ORDER_TOTAL) > 0) {
+            throw new ConflictException("The order total is too large; please split it into smaller orders.");
         }
 
         Order saved = orderRepository.save(order);
