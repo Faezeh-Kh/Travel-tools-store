@@ -42,6 +42,21 @@ class ProductVariantTest {
         return new ProductVariant(null, "SKU-1", Map.of(), new BigDecimal("100.00"), stock, true);
     }
 
+    // A cancelled order's units come back (AdminOrderService). A stock beyond the int range fails loudly rather
+    // than wrapping around to a negative number.
+    @Test
+    void increaseStock_addsTheQuantity_andRejectsNonPositiveQuantitiesAndOverflow() {
+        ProductVariant variant = variantWithStock(3);
+
+        variant.increaseStock(2);
+        assertThat(variant.getStockQuantity()).isEqualTo(5);
+
+        assertThatThrownBy(() -> variant.increaseStock(0)).isInstanceOf(IllegalArgumentException.class);
+        ProductVariant full = variantWithStock(Integer.MAX_VALUE - 1);
+        assertThatThrownBy(() -> full.increaseStock(2)).isInstanceOf(ArithmeticException.class);
+        assertThat(full.getStockQuantity()).isEqualTo(Integer.MAX_VALUE - 1);
+    }
+
     @Test
     void decreaseStock_subtractsTheQuantity() {
         ProductVariant variant = variantWithStock(10);
