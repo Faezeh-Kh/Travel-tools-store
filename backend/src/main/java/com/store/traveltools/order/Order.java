@@ -95,6 +95,15 @@ public class Order {
         this.totalPrice = BigDecimal.ZERO;
     }
 
+    // AdminOrderService checks the transition (OrderStatus.canChangeTo) and returns the stock of a cancelled order;
+    // this guard keeps the life cycle intact even if a caller skips that check.
+    void changeStatus(OrderStatus next) {
+        if (!status.canChangeTo(next)) {
+            throw new IllegalStateException("An order can't change from %s to %s.".formatted(status, next));
+        }
+        status = next;
+    }
+
     // Keeps both sides of the relationship and the order total consistent: the total is always the sum
     // of the item totals, never set independently.
     void addItem(OrderItem item) {

@@ -101,6 +101,15 @@ public class ProductVariant {
         this.active = active;
     }
 
+    // Called when a cancelled order returns its units (AdminOrderService, which has locked this row). Works for an
+    // inactive variant too: the units are on the shelf again either way.
+    public void increaseStock(int quantity) {
+        if (quantity < 1) {
+            throw new IllegalArgumentException("Quantity must be positive: " + quantity);
+        }
+        stockQuantity = Math.addExact(stockQuantity, quantity);
+    }
+
     // Called by checkout, which has already locked this row and checked stock (throwing a 409 when it is
     // short); this guard keeps the invariant even if a caller skips that check.
     public void decreaseStock(int quantity) {
