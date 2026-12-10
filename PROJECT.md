@@ -62,7 +62,7 @@ no payment-provider infrastructure now.
 
 Checkout locks the cart, then the cart's variant rows sorted by id (see `OrderService`), and reduces stock when the
 order is created, so stock is already committed to PENDING orders. Consequence for Phase 7: cancelling an order must
-return its quantities to stock. Items are priced at checkout time; if a price changes between viewing the cart and
+return its quantities to stock (`AdminOrderService` does). Items are priced at checkout time; if a price changes between viewing the cart and
 submitting, the order uses the new price (shown on the confirmation). Known limitation, accepted while there is no
 payment step: a guard would have the client send the total it displayed and reject a mismatch.
 
@@ -84,7 +84,9 @@ checks the other. Category and product images are deferred to the image-upload s
 writes every column, so an unlocked change could write back fields another one changed meanwhile (for a variant, the
 stock a checkout just reduced). Locks are always taken in the order cart -> category -> variants (sorted by id) ->
 product, which no operation reverses, so they can't deadlock: checkout takes cart -> variants -> products (shared);
-product deactivation variants -> product; product activation and moves category -> product. Variant changes lock that variant, then the
+product deactivation variants -> product; product activation and moves category -> product; an order status change
+order -> its variants (sorted by id; a cancel returns the units under those locks, and the order lock makes a second
+cancel find the order already cancelled). Variant changes lock that variant, then the
 product if they need it, never further variants; creating a variant locks its product, so it waits for a running
 product deactivation. Stock is set to the counted value under the variant lock, but only if it still equals the
 value the admin saw (`expectedStockQuantity`); a sale or another admin's change in between makes the count outdated,
@@ -106,7 +108,13 @@ into a 409; add it together with the admin UI.
 **Orders:** Assign unique human-readable numbers. Order numbers are sequential and therefore guessable, so an
 order's details are only readable through a separate random access token (the customer's confirmation link). Snapshot productId, productVariantId, productName, variantDescription,
 sku, quantity, unitPrice, totalPrice, and the product's primary image; subsequent catalog changes cannot alter
-purchases. Statuses: PENDING, CONFIRMED, SHIPPED, DELIVERED, CANCELLED.
+purchases. Statuses: PENDING, CONFIRMED, SHIPPED, DELIVERED, CANCELLED. Admins move orders PENDING -> CONFIRMED or CANCELLED,
+CONFIRMED -> SHIPPED or CANCELLED, SHIPPED -> DELIVERED; DELIVERED and CANCELLED are final (`OrderStatus`). An order
+can't be cancelled once shipped: that would be a return, which is out of scope. Repeating the current status is
+rejected like any other disallowed change. Competing changes are serialized by the order lock, and the transition
+rules reject the later one where it conflicts (e.g. shipping vs. cancelling), so the request carries no expected
+current status. Only `updated_at` records the last change; a status history (who changed it, a cancellation reason)
+is deferred until the admin UI needs it.
 
 **Administration:** Authenticated, authorized admins create/edit/deactivate products, variants, and categories; update
 variant prices/stock; view orders and change status. Customer browsing is anonymous; defer registration while allowing
