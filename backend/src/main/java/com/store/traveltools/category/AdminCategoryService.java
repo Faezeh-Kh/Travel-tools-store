@@ -9,6 +9,10 @@ import com.store.traveltools.category.dto.AdminCategoryResponse;
 import com.store.traveltools.category.dto.CategoryRequest;
 import com.store.traveltools.common.exception.ConflictException;
 import com.store.traveltools.common.exception.NotFoundException;
+import com.store.traveltools.media.ImageStorage;
+import com.store.traveltools.media.ImageType;
+import com.store.traveltools.media.ImageValidator;
+import com.store.traveltools.media.MediaUrls;
 
 // Category management for admins. Categories are never deleted (products reference them); they are deactivated,
 // which hides them from the storefront's category list. A category can only be deactivated once none of its
@@ -21,14 +25,19 @@ import com.store.traveltools.common.exception.NotFoundException;
 public class AdminCategoryService {
 
     private final CategoryRepository categoryRepository;
+    private final ImageStorage imageStorage;
+    private final MediaUrls mediaUrls;
 
-    public AdminCategoryService(CategoryRepository categoryRepository) {
+    public AdminCategoryService(CategoryRepository categoryRepository, ImageStorage imageStorage,
+            MediaUrls mediaUrls) {
         this.categoryRepository = categoryRepository;
+        this.imageStorage = imageStorage;
+        this.mediaUrls = mediaUrls;
     }
 
     // Not paginated: a store has a few dozen categories at most.
     public List<AdminCategoryResponse> listCategories() {
-        return categoryRepository.findAllByOrderByNameAsc().stream().map(AdminCategoryService::toResponse).toList();
+        return categoryRepository.findAllByOrderByNameAsc().stream().map(this::toResponse).toList();
     }
 
     public AdminCategoryResponse getCategory(Long id) {
@@ -76,6 +85,27 @@ public class AdminCategoryService {
         return toResponse(category);
     }
 
+    // Checked and decoded before the lock, written once nothing can reject the change any more (as for product
+    // images). A replaced image keeps its file, like every stored image (ImageStorage); the new one gets a new name,
+    // so caches never show the old picture under the new URL.
+    @Transactional
+    public AdminCategoryResponse setImage(Long id, byte[] content) {
+        ImageType type = ImageValidator.validate(content);
+        Category category = categoryRepository.lockById(id).orElseThrow(() -> notFound(id));
+        category.setImageFile(imageStorage.store(content, type));
+        categoryRepository.flush();
+        return toResponse(category);
+    }
+
+    // Removing an image the category doesn't have changes nothing.
+    @Transactional
+    public AdminCategoryResponse removeImage(Long id) {
+        Category category = categoryRepository.lockById(id).orElseThrow(() -> notFound(id));
+        category.setImageFile(null);
+        categoryRepository.flush();
+        return toResponse(category);
+    }
+
     private Category find(Long id) {
         return categoryRepository.findById(id).orElseThrow(() -> notFound(id));
     }
@@ -92,8 +122,8 @@ public class AdminCategoryService {
         return new NotFoundException("Category not found: " + id);
     }
 
-    private static AdminCategoryResponse toResponse(Category category) {
+    private AdminCategoryResponse toResponse(Category category) {
         return new AdminCategoryResponse(category.getId(), category.getName(), category.getSlug(),
-                category.getDescription(), category.getImageUrl(), category.isActive());
+                category.getDescription(), mediaUrls.url(category.getImageFile()), category.isActive());
     }
 }

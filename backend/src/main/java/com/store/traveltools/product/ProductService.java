@@ -9,8 +9,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.store.traveltools.common.dto.PageResponse;
 import com.store.traveltools.common.exception.NotFoundException;
+import com.store.traveltools.media.MediaUrls;
 import com.store.traveltools.product.ProductRepository.ProductCatalogRow;
 import com.store.traveltools.product.dto.ProductDetailResponse;
+import com.store.traveltools.product.dto.ProductImageResponse;
 import com.store.traveltools.product.dto.ProductSearchRequest;
 import com.store.traveltools.product.dto.ProductSummaryResponse;
 import com.store.traveltools.product.dto.ProductVariantResponse;
@@ -21,16 +23,19 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final MediaUrls mediaUrls;
 
-    public ProductService(ProductRepository productRepository, ProductVariantRepository productVariantRepository) {
+    public ProductService(ProductRepository productRepository, ProductVariantRepository productVariantRepository,
+            MediaUrls mediaUrls) {
         this.productRepository = productRepository;
         this.productVariantRepository = productVariantRepository;
+        this.mediaUrls = mediaUrls;
     }
 
-    private static ProductSummaryResponse toSummary(ProductCatalogRow row) {
+    private ProductSummaryResponse toSummary(ProductCatalogRow row) {
         return new ProductSummaryResponse(
                 row.getId(), row.getName(), row.getSlug(), row.getShortDescription(),
-                row.getPrimaryImage(), row.getMinPrice(), row.getMaxPrice());
+                mediaUrls.url(row.getPrimaryImage()), row.getMinPrice(), row.getMaxPrice());
     }
 
     private static ProductVariantResponse toVariantResponse(ProductVariant variant) {
@@ -50,7 +55,7 @@ public class ProductService {
                 PageRequest.of(request.page(), request.size()));
 
         List<ProductSummaryResponse> items = page.getContent().stream()
-                .map(ProductService::toSummary)
+                .map(this::toSummary)
                 .toList();
 
         return new PageResponse<>(
@@ -72,7 +77,9 @@ public class ProductService {
                 product.getSlug(),
                 product.getShortDescription(),
                 product.getDescription(),
-                product.getImages(),
+                product.getImages().stream()
+                        .map(image -> new ProductImageResponse(mediaUrls.url(image.file()), image.alt()))
+                        .toList(),
                 product.getSpecifications(),
                 product.getCategory().getName(),
                 product.getCategory().getSlug(),

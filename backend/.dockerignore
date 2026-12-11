@@ -1,4 +1,6 @@
 target/
+data/
+dev-media/
 .git/
 .idea/
 *.iml

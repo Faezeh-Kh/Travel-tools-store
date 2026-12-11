@@ -2,7 +2,7 @@
 
 A production-oriented travel/camping/outdoor store MVP for Persian-speaking customers, built as a maintainable Spring Boot learning and public portfolio project. See `PROJECT.md` for the domain contract and delivery phases, and `CLAUDE.md` for engineering conventions.
 
-**Status:** Phases 1–6 (Foundation through Checkout/orders) are functionally complete.
+**Status:** Phases 1–7 (Foundation through Administration) are functionally complete.
 
 - **Storefront and discovery:** home, catalog, product/category detail pages with a photo gallery and variant
   selection, site-wide header/footer, and a static contact page — Persian/RTL throughout, prices in Toman. The catalog
@@ -15,13 +15,14 @@ A production-oriented travel/camping/outdoor store MVP for Persian-speaking cust
   frontend has a checkout page (contact/delivery form with Persian validation next to an order summary) and an order
   confirmation page that can be printed or saved as PDF.
 - **Development data:** a dev-only catalog seed generated from a product sheet (see below).
-- **Admin access (Phase 7, in progress):** session-based admin login with CSRF protection, a one-time bootstrap of
+- **Admin access (Phase 7):** session-based admin login with CSRF protection, a one-time bootstrap of
   the first admin, admin account management, and password changes (see [Admin access](#admin-access)).
 
-Phase 7 is in progress: catalog and order management APIs are not built yet, so catalog data still comes from
-migrations and the dev seed, and orders stay `PENDING` because nothing can change their status yet. There is no admin
-UI (planned as a separate frontend phase) and no online payment; order creation is kept separate from payment for
-later. Hardening (Phase 8) is not started.
+- **Catalog and order management (Phase 7):** admin APIs for categories, products, variants, stock, orders, and
+  category/product images (see [Images](#images)).
+
+There is no admin UI (planned as a separate frontend phase) and no online payment; order creation is kept separate
+from payment for later. Hardening (Phase 8) is not started.
 
 ## Architecture and stack
 
@@ -55,6 +56,8 @@ and the frontend dev server:
 | `FRONTEND_ORIGIN` | `http://localhost:3000` | The single origin allowed by CORS for `/api/**`. Credentialed requests (the cart and admin session cookies) require an explicit origin, not `*`. |
 | `CART_COOKIE_SECURE` | `false` | Sets the `Secure` flag on the `cartId` cookie. Keep `false` for local HTTP; set `true` behind HTTPS. |
 | `SESSION_COOKIE_SECURE` | `false` | Sets the `Secure` flag on the admin `JSESSIONID` and `XSRF-TOKEN` cookies. Keep `false` for local HTTP; set `true` behind HTTPS. |
+| `MEDIA_DIR` | `./data/media` | Directory for uploaded images, relative to where the backend is started (git-ignored). The Docker image sets it to `/app/media`. The backend doesn't start if it can't write there. |
+| `MEDIA_URL_PREFIX` | `/media` | What image URLs in API responses start with. The default is relative to the site's own origin; set a full address to serve images from a CDN. |
 | `ADMIN_BOOTSTRAP_USERNAME`, `ADMIN_BOOTSTRAP_PASSWORD` | — | Create the first admin, once. Set both for the first start only, then remove them. See [Admin access](#admin-access). |
 
 The frontend has its own variables (`API_BASE_URL`, `NEXT_PUBLIC_API_BASE_URL`); see `frontend/README.md`.
@@ -141,9 +144,22 @@ a CSRF token, log out, and log in again. The storefront API is unaffected: it ne
 Not yet in place: limiting repeated failed logins (password guessing). It is planned for Phase 8 hardening; until
 then, the 12-character minimum and BCrypt's cost are the only brakes.
 
+### Images
+
+Admins upload category and product images through the API (see the [endpoints](#api-documentation)).
+
+- **Accepted:** JPEG, PNG, and WebP, at most 5 MB and 4096 x 4096 pixels. The format is recognized from the file's
+  content, never from its name or declared type, and the whole image must decode. Animated WebP is not accepted.
+- **Stored** unchanged in `MEDIA_DIR` under a new random name; the database keeps only that name. Files are never
+  overwritten or deleted: past orders still show them.
+- **Served** publicly at `/media/{file}`, cacheable for a year; only files with an image extension are. The frontend's origin passes `/media` on to the backend:
+  Caddy in production, a Next.js rewrite in development.
+- **Metadata stays in the file.** Photos from a phone can contain the place they were taken, and anyone can download
+  them from the storefront. Export images for the web, without metadata, before uploading.
+
 ### Development catalog data
 
-Until admin product management exists, local catalog data comes from the product sheet
+Local catalog data comes from the product sheet
 `scripts/seed/products_seed.xlsx` and its CSV export `scripts/seed/products_seed.csv`. Run the backend with the `dev`
 profile to load it:
 
@@ -173,7 +189,7 @@ Sheet rules, which the script checks and reports by row number:
 - `مشخصات` format: `name: value; name: value1، value2;`. Multiple values are separated by `,` or `،`.
 - Category must be one of the existing category names. Slugs are lowercase kebab-case and SKUs uppercase; treat both
   as permanent, because changing one creates a new product or variant and deactivates the old one.
-- Product images live in `frontend/public/images/products/`, named after a variant's SKU: `<SKU>.webp` for one photo,
+- Product images live in `backend/dev-media/products/` (served at `/media` in the `dev` profile only), named after a variant's SKU: `<SKU>.webp` for one photo,
   `<SKU>.1.webp`, `<SKU>.2.webp`, ... for several (WebP, at most 1200px wide, to keep the repository and pages light). A product shows the photos of all its variants. The script lists
   image files that match no SKU.
 
@@ -228,9 +244,9 @@ configured, it serves plain HTTP on the local machine only, so use it to check t
 
 | Service | Role | Reachable from |
 | --- | --- | --- |
-| `caddy` | Reverse proxy and single entry point: `/api/*` goes to `backend`, everything else to `frontend` | `http://localhost` (port 80, bound to `127.0.0.1`) |
-| `frontend` | Next.js standalone server, including the product images in `public/` | Inside the Compose network only |
-| `backend` | Spring Boot API; applies Flyway migrations on startup | Inside the Compose network only |
+| `caddy` | Reverse proxy and single entry point: `/api/*` goes to `backend`, `/media/*` goes to `backend`, everything else to `frontend` | `http://localhost` (port 80, bound to `127.0.0.1`) |
+| `frontend` | Next.js standalone server | Inside the Compose network only |
+| `backend` | Spring Boot API; applies Flyway migrations on startup; keeps uploaded images in a named volume (`media_data`) | Inside the Compose network only |
 | `postgres` | PostgreSQL 18, with data in a named volume | Inside the Compose network only |
 
 Start it from the repository root (`DB_PASSWORD` must be set, for example in `.env`, or Compose refuses to start):
@@ -239,7 +255,8 @@ Start it from the repository root (`DB_PASSWORD` must be set, for example in `.e
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-Stop it with `docker compose -f docker-compose.prod.yml down` (add `-v` to also drop the database and Caddy volumes).
+Stop it with `docker compose -f docker-compose.prod.yml down` (add `-v` to also drop the volumes:
+the database, the uploaded images, and Caddy's data).
 The stack has its own Compose project name, so it does not share containers or the database volume with the
 development `docker-compose.yml`.
 
@@ -263,9 +280,11 @@ Before running it on a real server:
 - Replace `http://localhost` in `deploy/Caddyfile` with the domain so Caddy can obtain HTTPS certificates, and publish
   ports `80` and `443` publicly.
 - Add `CART_COOKIE_SECURE: "true"` to the `backend` environment and set `SESSION_COOKIE_SECURE=true` in `.env`.
-- Add a restart policy to the services and schedule database backups.
+- Add a restart policy to the services.
+- Schedule backups of the database **and** the `media_data` volume, together: the database refers to the image files by
+  name. Back up the database first; since image files are never deleted, every name in it then has its file.
 - Use a strong `DB_PASSWORD` before the first start. PostgreSQL only reads it when the data volume is first created.
-- Deactivate the V2 sample products (admin management arrives in Phase 7).
+- Deactivate the V2 sample products (`PATCH /api/admin/products/{id}`).
 
 ## API documentation
 
@@ -280,7 +299,7 @@ Endpoints implemented so far:
 | --- | --- | --- |
 | GET | `/api/categories` | List active categories, ordered by name. Includes an optional `imageUrl`. |
 | GET | `/api/products` | Paginated list of active products, each with a single price or a min/max range across its active variants. Query parameters below. |
-| GET | `/api/products/{slug}` | Product detail: full description, images, specifications, category, and active purchasable variants. 404 if the slug is unknown or the product is inactive. |
+| GET | `/api/products/{slug}` | Product detail: full description, images (`[{url, alt}]`, the main one first; `alt` may be null), specifications, category, and active purchasable variants. 404 if the slug is unknown or the product is inactive. |
 | GET | `/api/cart` | The current cart (from the `cartId` cookie). Returns an empty cart when there is no cookie or the cart is unknown; never creates one. |
 | POST | `/api/cart/items` | Add `{productVariantId, quantity}`. Creates the cart on first use and sets the `cartId` cookie. Adding an existing variant increases its quantity. |
 | PATCH | `/api/cart/items/{itemId}` | Set an item's quantity: `{quantity}` (≥ 1). |
@@ -301,11 +320,16 @@ Endpoints implemented so far:
 | POST | `/api/admin/categories` | Admin. `{name, slug, description}` (max 100 / 120 / 500 characters; the slug is lowercase letters and digits in words separated by single hyphens, e.g. `camping-lamps`). 201 with `Location`; 409 if the name or slug is taken. New categories start active, without an image. |
 | PUT | `/api/admin/categories/{id}` | Admin. Replaces `{name, slug, description}`, same rules. Changing the slug breaks existing storefront links (`?category=<slug>`). The image and the active flag are not changed. |
 | PATCH | `/api/admin/categories/{id}` | Admin. `{active}`. Deactivating hides the category from `GET /api/categories`; it is a 409 while any of its products is active. Categories are deactivated, never deleted. |
+| PUT | `/api/admin/categories/{id}/image` | Admin. `multipart/form-data` with the image in `file`; sets or replaces the category's image and returns the category. See [Images](#images) for what is accepted: 413 `IMAGE_TOO_LARGE` over 5 MB, 415 `UNSUPPORTED_IMAGE_TYPE` for another format, 400 `INVALID_IMAGE` for an empty or damaged file or too many pixels. |
+| DELETE | `/api/admin/categories/{id}/image` | Admin. Removes the category's image (no error if it has none) and returns the category. |
 | GET | `/api/admin/products` | Admin. Paginated list of all products, active and inactive, ordered by name: `{items: [{id, name, slug, categoryId, categoryName, active, updatedAt}], page, size, totalElements, totalPages}`. Optional `categoryId`, `active`, `page` (default 0), `size` (default 20, max 100). |
 | GET | `/api/admin/products/{id}` | Admin. One product with all fields, its category (`categoryId`, `categoryName`, `categoryActive`), and all of its variants, active and inactive. 404 if unknown. |
 | POST | `/api/admin/products` | Admin. `{categoryId, name, slug, shortDescription, description, specifications}`. Limits: name 200, slug 220 (same format as category slugs), shortDescription 300, description 5000 characters; `specifications` is an optional object of up to 50 entries, keys up to 100 and values up to 500 characters, none blank; keys must not start or end with whitespace (values are trimmed). 201 with `Location`; 400 field error for an unknown `categoryId`; 409 if the slug is taken. New products start **inactive**, without images, and may be created in an inactive category. |
 | PUT | `/api/admin/products/{id}` | Admin. Replaces those fields, same rules, including moving the product to another category. Moving an active product into an inactive category is a 409. Changing the slug breaks existing storefront links (`/products/<slug>`). The images and the active flag are not changed. |
 | PATCH | `/api/admin/products/{id}` | Admin. `{active}`. Activating requires an active category (409 otherwise). A product may be active without an active variant; the storefront then lists it as unavailable. Products are deactivated, never deleted. |
+| POST | `/api/admin/products/{productId}/images` | Admin. `multipart/form-data` with the image in `file` and an optional `alt` text (max 250 characters); adds it after the other images. 201 with the product's images: `[{file, url, alt}]`, the main one first (the same for the two endpoints below). 409 when the product already has 8 images; otherwise the same errors as for category images. |
+| PUT | `/api/admin/products/{productId}/images` | Admin. `{images: [{file, alt}]}`: sets the order and alt texts. Must list exactly the product's current images, each once, or it is a 409 (one was added or removed meanwhile). The first becomes the main image. |
+| DELETE | `/api/admin/products/{productId}/images/{file}` | Admin. Removes one image from the product. 404 if the product doesn't have it. Orders placed earlier keep showing it. |
 | GET | `/api/admin/products/{productId}/variants/{variantId}` | Admin. One variant: `{id, sku, attributes, price, stockQuantity, active}`. 404 if unknown or it belongs to another product (the same for the endpoints below). A product's variants are listed by `GET /api/admin/products/{id}`. |
 | POST | `/api/admin/products/{productId}/variants` | Admin. `{sku, attributes, price, stockQuantity}`. SKU: max 64 characters, uppercase letters and digits in words separated by single hyphens (e.g. `TENT-3P-GRN`; trimmed and uppercased), unique across all products. `attributes`: optional, up to 20 entries with the same rules as product specifications, and at most 500 characters together as "name: value" pairs (an order stores them as one text). `price`: above 0, at most 99,999,999.99 with 2 decimals. `stockQuantity`: 0 or more. 201 with `Location`; 409 for a taken SKU or the same attributes as another variant of the product (inactive ones included). New variants start active. |
 | PUT | `/api/admin/products/{productId}/variants/{variantId}` | Admin. Replaces `{sku, attributes, price}`, same rules. Carts show the new price; orders keep the price they were placed at. Stock and status are not changed. |
@@ -367,7 +391,8 @@ Errors use a consistent JSON shape (`{timestamp, status, code, message, fieldErr
 framework-level ones (unmapped routes, wrong HTTP methods, malformed requests), via a global exception handler that hides
 internal exception/database details. Codes: `NOT_FOUND` (404), `CONFLICT` (409, also when a database uniqueness rule rejects a
 concurrent duplicate), `VALIDATION_ERROR` (400, with `fieldErrors`), `REQUEST_ERROR` (other framework-level errors,
-e.g. unmapped routes or unsupported methods), and `INTERNAL_ERROR` (500). The admin API adds `UNAUTHORIZED` (401, not
+e.g. unmapped routes or unsupported methods), and `INTERNAL_ERROR` (500). Image uploads add `IMAGE_TOO_LARGE` (413),
+`UNSUPPORTED_IMAGE_TYPE` (415), and `INVALID_IMAGE` (400). The admin API adds `UNAUTHORIZED` (401, not
 logged in), `AUTHENTICATION_FAILED` (401, wrong credentials or a disabled account, deliberately indistinguishable),
 `SESSION_EXPIRED` (401, the session was ended by disabling the admin or by a password change), `CSRF_INVALID` (403),
 and `FORBIDDEN` (403).

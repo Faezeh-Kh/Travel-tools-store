@@ -14,6 +14,7 @@ import com.store.traveltools.cart.dto.CartResponse;
 import com.store.traveltools.cart.dto.UpdateCartItemQuantityRequest;
 import com.store.traveltools.common.exception.ConflictException;
 import com.store.traveltools.common.exception.NotFoundException;
+import com.store.traveltools.media.MediaUrls;
 import com.store.traveltools.product.ProductVariant;
 import com.store.traveltools.product.ProductVariantRepository;
 
@@ -24,12 +25,14 @@ public class CartService {
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final MediaUrls mediaUrls;
 
     public CartService(CartRepository cartRepository, CartItemRepository cartItemRepository,
-            ProductVariantRepository productVariantRepository) {
+            ProductVariantRepository productVariantRepository, MediaUrls mediaUrls) {
         this.cartRepository = cartRepository;
         this.cartItemRepository = cartItemRepository;
         this.productVariantRepository = productVariantRepository;
+        this.mediaUrls = mediaUrls;
     }
 
     public CartResponse getCart(UUID cartId) {
@@ -151,7 +154,7 @@ public class CartService {
 
     private CartResponse toResponse(Cart cart) {
         List<CartItemResponse> items = cartItemRepository.findByCartIdOrderByIdAsc(cart.getId()).stream()
-                .map(CartService::toItemResponse)
+                .map(this::toItemResponse)
                 .toList();
         BigDecimal subtotal = items.stream()
                 .map(CartItemResponse::totalPrice)
@@ -162,13 +165,12 @@ public class CartService {
         return new CartResponse(cart.getId(), items, subtotal, subtotal);
     }
 
-    private static CartItemResponse toItemResponse(CartItem item) {
+    private CartItemResponse toItemResponse(CartItem item) {
         ProductVariant variant = item.getProductVariant();
         var product = variant.getProduct();
         BigDecimal unitPrice = variant.getPrice();
         BigDecimal totalPrice = unitPrice.multiply(BigDecimal.valueOf(item.getQuantity()));
-        // Same "first image is primary" convention as ProductRepository's catalog query (images ->> 0).
-        String primaryImage = product.getImages().isEmpty() ? null : product.getImages().get(0);
+        String primaryImage = mediaUrls.url(product.getPrimaryImageFile());
         return new CartItemResponse(
                 item.getId(), variant.getId(), product.getName(), product.getSlug(), primaryImage, variant.getSku(),
                 variant.getAttributes(), unitPrice, item.getQuantity(), totalPrice, variant.getStockQuantity());

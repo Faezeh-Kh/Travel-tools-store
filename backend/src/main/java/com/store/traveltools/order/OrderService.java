@@ -13,6 +13,7 @@ import com.store.traveltools.cart.CartItemRepository;
 import com.store.traveltools.cart.CartRepository;
 import com.store.traveltools.common.exception.ConflictException;
 import com.store.traveltools.common.exception.NotFoundException;
+import com.store.traveltools.media.MediaUrls;
 import com.store.traveltools.order.dto.OrderItemResponse;
 import com.store.traveltools.order.dto.OrderResponse;
 import com.store.traveltools.order.dto.PlaceOrderRequest;
@@ -34,15 +35,17 @@ public class OrderService {
     private final CartItemRepository cartItemRepository;
     private final ProductVariantRepository productVariantRepository;
     private final ProductRepository productRepository;
+    private final MediaUrls mediaUrls;
 
     public OrderService(OrderRepository orderRepository, CartRepository cartRepository,
             CartItemRepository cartItemRepository, ProductVariantRepository productVariantRepository,
-            ProductRepository productRepository) {
+            ProductRepository productRepository, MediaUrls mediaUrls) {
         this.orderRepository = orderRepository;
         this.cartRepository = cartRepository;
         this.cartItemRepository = cartItemRepository;
         this.productVariantRepository = productVariantRepository;
         this.productRepository = productRepository;
+        this.mediaUrls = mediaUrls;
     }
 
     // Turns the cart into an order in one transaction: either everything below happens (stock reduced,
@@ -106,7 +109,7 @@ public class OrderService {
     // random access token, never through the guessable order number.
     public OrderResponse getOrder(UUID accessToken) {
         return orderRepository.findByAccessToken(accessToken)
-                .map(OrderService::toResponse)
+                .map(this::toResponse)
                 .orElseThrow(() -> new NotFoundException("Order not found."));
     }
 
@@ -131,21 +134,20 @@ public class OrderService {
     // never used.
     private static OrderItem toOrderItem(ProductVariant variant, int quantity) {
         Product product = variant.getProduct();
-        // Same "first image is primary" convention as the catalog and the cart.
-        String primaryImage = product.getImages().isEmpty() ? null : product.getImages().get(0);
+        // The main image's file name: the file is never deleted (ImageStorage), so the order keeps showing it.
         return new OrderItem(product.getId(), variant.getId(), product.getName(),
-                ProductVariant.describe(variant.getAttributes()), primaryImage, variant.getSku(), quantity,
-                variant.getPrice());
+                ProductVariant.describe(variant.getAttributes()), product.getPrimaryImageFile(), variant.getSku(),
+                quantity, variant.getPrice());
     }
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
     }
 
-    private static OrderResponse toResponse(Order order) {
+    private OrderResponse toResponse(Order order) {
         List<OrderItemResponse> items = order.getItems().stream()
                 .map(item -> new OrderItemResponse(item.getProductName(), item.getVariantDescription(),
-                        item.getProductImage(), item.getSku(), item.getQuantity(), item.getUnitPrice(),
+                        mediaUrls.url(item.getProductImage()), item.getSku(), item.getQuantity(), item.getUnitPrice(),
                         item.getTotalPrice()))
                 .toList();
         DeliveryAddress address = order.getDeliveryAddress();

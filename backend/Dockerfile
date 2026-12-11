@@ -31,6 +31,10 @@ RUN groupadd --system appgroup && \
 # Copy the compiled application from Stage 1
 COPY --from=build /app/target/*.jar app.jar
 
+# Uploaded images. A new named volume mounted here takes over this directory's owner, so appuser can write to it
+RUN mkdir media && chown appuser:appgroup media
+ENV MEDIA_DIR=/app/media
+
 # Switch to the non-root user
 USER appuser
 

@@ -8,9 +8,10 @@ short description and specification keys must match, and specification keys whos
 between the rows become the variants' attributes (e.g. two power banks differing only in capacity).
 A single-row product gets one default variant with no attributes.
 
-Product images are discovered, not listed in the sheet: frontend/public/images/products/ holds files
+Product images are discovered, not listed in the sheet: backend/dev-media/products/ holds files
 named after a variant's SKU, either <SKU>.jpg for a single photo or <SKU>.1.jpg, <SKU>.2.jpg, ... for
-several. A product shows the photos of all its variants, in sheet order and then by number.
+several. A product shows the photos of all its variants, in sheet order and then by number. The seed
+stores file names, as uploads do; the dev profile serves both dev-media folders at /media.
 
 The output is an idempotent Flyway repeatable migration (upserts keyed on slug/SKU). Products and
 variants missing from the sheet are deactivated rather than deleted, because cart items reference
@@ -28,8 +29,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_FILE = REPO_ROOT / "backend/src/main/resources/db/seed/R__dev_catalog_seed.sql"
-PRODUCT_IMAGES_DIR = REPO_ROOT / "frontend/public/images/products"
-CATEGORY_IMAGES_DIR = REPO_ROOT / "frontend/public/images/categories"
+PRODUCT_IMAGES_DIR = REPO_ROOT / "backend/dev-media/products"
+CATEGORY_IMAGES_DIR = REPO_ROOT / "backend/dev-media/categories"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
 # Mirrors the categories created in V1. Sheet values are matched after normalization (see
@@ -270,7 +271,7 @@ def build_products(rows, images_dir=PRODUCT_IMAGES_DIR):
 
 
 def find_images(images_dir, skus):
-    """Image paths for the given SKUs: <SKU>.<ext> or <SKU>.<n>.<ext>, ordered by SKU, then n."""
+    """Image file names for the given SKUs: <SKU>.<ext> or <SKU>.<n>.<ext>, ordered by SKU, then n."""
     folder = Path(images_dir)
     files = [path for path in folder.iterdir()
              if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS] if folder.is_dir() else []
@@ -280,7 +281,7 @@ def find_images(images_dir, skus):
         pattern = re.compile(re.escape(sku) + r"(?:\.(\d+))?")
         matches = [(int(match.group(1) or 0), path.name)
                    for path in files if (match := pattern.fullmatch(path.stem))]
-        images.extend(f"/images/products/{name}" for _, name in sorted(matches))
+        images.extend(name for _, name in sorted(matches))
     return images
 
 
@@ -289,7 +290,7 @@ def unused_images(images_dir, products):
     folder = Path(images_dir)
     if not folder.is_dir():
         return []
-    used = {path.rsplit("/", 1)[1] for product in products for path in product.images}
+    used = {name for product in products for name in product.images}
     return sorted(path.name for path in folder.iterdir()
                   if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS and path.name not in used)
 
@@ -312,7 +313,7 @@ def render_sql(products, category_images_dir=CATEGORY_IMAGES_DIR):
 
     for name, (slug, image) in CATEGORIES.items():
         if (Path(category_images_dir) / image).is_file():
-            lines.append(f"UPDATE categories SET image_url = {sql_text('/images/categories/' + image)} "
+            lines.append(f"UPDATE categories SET image_file = {sql_text(image)} "
                          f"WHERE slug = {sql_text(slug)};")
     lines.append("")
 
@@ -328,7 +329,7 @@ def render_sql(products, category_images_dir=CATEGORY_IMAGES_DIR):
             f"     {sql_text(product.slug)},\n"
             f"     {sql_text(product.short_description)},\n"
             f"     {sql_text(product.short_description)},\n"
-            f"     {sql_json(product.images)},\n"
+            f"     {sql_json([{'file': name, 'alt': None} for name in product.images])},\n"
             f"     {sql_json(product.specifications)},\n"
             f"     TRUE)")
     lines.append(",\n".join(product_values))

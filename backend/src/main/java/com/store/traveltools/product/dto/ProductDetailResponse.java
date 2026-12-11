@@ -9,7 +9,7 @@ public record ProductDetailResponse(
         String slug,
         String shortDescription,
         String description,
-        List<String> images,
+        List<ProductImageResponse> images,
         Map<String, String> specifications,
         String categoryName,
         String categorySlug,

@@ -14,6 +14,7 @@ import com.store.traveltools.common.dto.PageResponse;
 import com.store.traveltools.common.exception.ConflictException;
 import com.store.traveltools.common.exception.FieldValidationException;
 import com.store.traveltools.common.exception.NotFoundException;
+import com.store.traveltools.media.MediaUrls;
 import com.store.traveltools.product.dto.AdminProductResponse;
 import com.store.traveltools.product.dto.AdminProductSearchRequest;
 import com.store.traveltools.product.dto.AdminProductSummaryResponse;
@@ -35,12 +36,15 @@ public class AdminProductService {
     private final ProductRepository productRepository;
     private final ProductVariantRepository productVariantRepository;
     private final CategoryRepository categoryRepository;
+    private final MediaUrls mediaUrls;
 
     public AdminProductService(ProductRepository productRepository,
-            ProductVariantRepository productVariantRepository, CategoryRepository categoryRepository) {
+            ProductVariantRepository productVariantRepository, CategoryRepository categoryRepository,
+            MediaUrls mediaUrls) {
         this.productRepository = productRepository;
         this.productVariantRepository = productVariantRepository;
         this.categoryRepository = categoryRepository;
+        this.mediaUrls = mediaUrls;
     }
 
     public PageResponse<AdminProductSummaryResponse> listProducts(AdminProductSearchRequest request) {
@@ -57,7 +61,8 @@ public class AdminProductService {
         return toResponse(productRepository.findById(id).orElseThrow(() -> notFound(id)));
     }
 
-    // Starts inactive, without images. No lock is needed: an inactive product can be in any category.
+    // Starts inactive, without images (AdminProductImageService adds them). No lock is needed: an inactive product
+    // can be in any category.
     @Transactional
     public AdminProductResponse createProduct(ProductRequest request) {
         Category category = categoryRepository.findById(request.categoryId())
@@ -153,7 +158,8 @@ public class AdminProductService {
         Category category = product.getCategory();
         return new AdminProductResponse(product.getId(), product.getName(), product.getSlug(),
                 product.getShortDescription(), product.getDescription(), category.getId(), category.getName(),
-                category.isActive(), product.getImages(), product.getSpecifications(), product.isActive(),
-                product.getCreatedAt(), product.getUpdatedAt(), variants);
+                category.isActive(), AdminProductImageService.toResponses(product.getImages(), mediaUrls),
+                product.getSpecifications(), product.isActive(), product.getCreatedAt(),
+                product.getUpdatedAt(), variants);
     }
 }
