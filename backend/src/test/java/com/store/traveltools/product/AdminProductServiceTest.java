@@ -67,7 +67,7 @@ class AdminProductServiceTest extends AbstractIntegrationTest {
 
     private Product createProduct(Category category, String name, boolean active) {
         return productRepository.save(new Product(category, name, unique("test-product"), "Short.", "Full.",
-                List.of("https://example.com/image.jpg"), Map.of("weight", "1 kg"), active));
+                List.of(new ProductImage("image.jpg", "A lantern")), Map.of("weight", "1 kg"), active));
     }
 
     private Product createProduct(Category category, boolean active) {
@@ -153,7 +153,7 @@ class AdminProductServiceTest extends AbstractIntegrationTest {
         assertThat(stored.getShortDescription()).isEqualTo("New short.");
         assertThat(stored.getDescription()).isEqualTo("New full.");
         assertThat(stored.getSpecifications()).isEqualTo(Map.of("color", "green"));
-        assertThat(stored.getImages()).containsExactly("https://example.com/image.jpg");
+        assertThat(stored.getImages()).containsExactly(new ProductImage("image.jpg", "A lantern"));
         assertThat(stored.isActive()).isTrue();
     }
 

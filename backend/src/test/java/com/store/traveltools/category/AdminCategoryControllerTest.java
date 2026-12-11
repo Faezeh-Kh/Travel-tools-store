@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -29,6 +30,8 @@ import com.store.traveltools.category.dto.AdminCategoryResponse;
 import com.store.traveltools.category.dto.CategoryRequest;
 import com.store.traveltools.common.exception.ConflictException;
 import com.store.traveltools.common.exception.NotFoundException;
+import com.store.traveltools.media.InvalidImageException;
+import com.store.traveltools.media.InvalidImageException.Problem;
 import com.store.traveltools.security.AdminSessionVersionFilter;
 import com.store.traveltools.security.SecurityConfig;
 
@@ -250,5 +253,66 @@ class AdminCategoryControllerTest {
                 .assertThat()
                 .hasStatus(400);
         verifyNoInteractions(adminCategoryService);
+    }
+
+    private static MockMultipartFile imageFile() {
+        return new MockMultipartFile("file", "photo.jpg", "image/jpeg", new byte[] {1, 2, 3});
+    }
+
+    @Test
+    void imageEndpoints_rejectAnonymousCallers() {
+        mockMvc.put().uri("/api/admin/categories/3/image").multipart().file(imageFile()).with(csrf().asHeader())
+                .assertThat().hasStatus(401);
+        mockMvc.delete().uri("/api/admin/categories/3/image").with(csrf().asHeader())
+                .assertThat().hasStatus(401);
+        verifyNoInteractions(adminCategoryService);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void imageEndpoints_requireACsrfToken() {
+        mockMvc.put().uri("/api/admin/categories/3/image").multipart().file(imageFile()).session(adminSession())
+                .assertThat().hasStatus(403);
+        mockMvc.delete().uri("/api/admin/categories/3/image").session(adminSession())
+                .assertThat().hasStatus(403);
+        verifyNoInteractions(adminCategoryService);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void setCategoryImage_passesTheContent_andReturnsTheCategory() {
+        given(adminCategoryService.setImage(3L, new byte[] {1, 2, 3}))
+                .willReturn(new AdminCategoryResponse(3L, "Lamps", "lamps", "Lamps.", "/media/a.webp", true));
+
+        mockMvc.put().uri("/api/admin/categories/3/image").multipart().file(imageFile())
+                .with(csrf().asHeader()).session(adminSession())
+                .assertThat()
+                .hasStatusOk()
+                .bodyJson().extractingPath("$.imageUrl").isEqualTo("/media/a.webp");
+    }
+
+    // How each problem maps to a status is covered by AdminProductImageControllerTest; this shows it applies here.
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void setCategoryImage_unsupportedFormat_returns415() {
+        given(adminCategoryService.setImage(eq(3L), any()))
+                .willThrow(new InvalidImageException(Problem.UNSUPPORTED_TYPE, "Only JPEG, PNG and WebP."));
+
+        mockMvc.put().uri("/api/admin/categories/3/image").multipart().file(imageFile())
+                .with(csrf().asHeader()).session(adminSession())
+                .assertThat()
+                .hasStatus(415)
+                .bodyJson().extractingPath("$.code").isEqualTo("UNSUPPORTED_IMAGE_TYPE");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void removeCategoryImage_returnsTheCategoryWithoutAnImage() {
+        given(adminCategoryService.removeImage(3L)).willReturn(category(3, "lamps", true));
+
+        mockMvc.delete().uri("/api/admin/categories/3/image").with(csrf().asHeader()).session(adminSession())
+                .assertThat()
+                .hasStatusOk()
+                .bodyJson().extractingPath("$.imageUrl").isNull();
     }
 }

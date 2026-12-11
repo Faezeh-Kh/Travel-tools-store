@@ -49,7 +49,10 @@ class OrderCheckoutIntegrationTest extends AbstractIntegrationTest {
                 """
                 INSERT INTO products (category_id, name, slug, short_description, description, images,
                         specifications, active)
-                VALUES (?, ?, ?, ?, ?, '["/images/products/primary.webp"]'::jsonb, '{}'::jsonb, TRUE) RETURNING id
+                VALUES (?, ?, ?, ?, ?,
+                        '[{"file": "primary.webp", "alt": null}, {"file": "second.webp", "alt": null}]'::jsonb,
+                        '{}'::jsonb, TRUE)
+                RETURNING id
                 """,
                 Long.class, categoryId, "Product " + sku, "product-" + slug, "Short description.",
                 "Full description.");
@@ -92,7 +95,9 @@ class OrderCheckoutIntegrationTest extends AbstractIntegrationTest {
         OrderItem tentItem = saved.getItems().getFirst();
         assertThat(tentItem.getProductName()).isEqualTo("Product CHECKOUT-OK-TENT");
         assertThat(tentItem.getVariantDescription()).isEqualTo("رنگ: سبز");
-        assertThat(tentItem.getProductImage()).isEqualTo("/images/products/primary.webp");
+        // The main image's file name is stored, and the response turns it into a URL (app.media.url-prefix).
+        assertThat(tentItem.getProductImage()).isEqualTo("primary.webp");
+        assertThat(response.items().getFirst().productImage()).isEqualTo("/media/primary.webp");
         assertThat(tentItem.getUnitPrice()).isEqualByComparingTo("150000.00");
     }
 

@@ -40,6 +40,7 @@ import com.store.traveltools.product.Product;
 import com.store.traveltools.product.ProductVariant;
 import com.store.traveltools.product.ProductRepository;
 import com.store.traveltools.product.ProductVariantRepository;
+import com.store.traveltools.media.MediaUrls;
 
 // Cart, CartItem, Product and ProductVariant belong to other packages and are mocked; Order/OrderItem are
 // real, so the order the service builds can be inspected through the response. The locking and the
@@ -73,18 +74,18 @@ class OrderServiceTest {
     @BeforeEach
     void setUp() {
         orderService = new OrderService(orderRepository, cartRepository, cartItemRepository, productVariantRepository,
-                productRepository);
+                productRepository, new MediaUrls("/media"));
     }
 
     // lenient(): helpers stub every field a variant might need; which ones a test reads varies (e.g. a
     // failing availability check never reaches the snapshot fields).
     private static ProductVariant mockVariant(Long id, String sku, Map<String, String> attributes, String price,
-            int stock, boolean variantActive, boolean productActive, List<String> images) {
+            int stock, boolean variantActive, boolean productActive, String primaryImageFile) {
         Product product = mock(Product.class);
         lenient().when(product.getId()).thenReturn(id * 10);
         lenient().when(product.getName()).thenReturn("Product " + sku);
         lenient().when(product.isActive()).thenReturn(productActive);
-        lenient().when(product.getImages()).thenReturn(images);
+        lenient().when(product.getPrimaryImageFile()).thenReturn(primaryImageFile);
 
         ProductVariant variant = mock(ProductVariant.class);
         lenient().when(variant.getId()).thenReturn(id);
@@ -98,7 +99,7 @@ class OrderServiceTest {
     }
 
     private static ProductVariant mockVariant(Long id, String sku, String price, int stock) {
-        return mockVariant(id, sku, Map.of(), price, stock, true, true, List.of());
+        return mockVariant(id, sku, Map.of(), price, stock, true, true, null);
     }
 
     private static CartItem mockCartItem(ProductVariant variant, int quantity) {
@@ -131,7 +132,7 @@ class OrderServiceTest {
         attributes.put("رنگ", "سبز");
         attributes.put("ظرفیت", "۴۰ لیتر");
         ProductVariant withOptions = mockVariant(1L, "SKU-1", attributes, "150000.00", 10, true, true,
-                List.of("/images/products/SKU-1.1.webp", "/images/products/SKU-1.2.webp"));
+                "SKU-1.1.webp");
         ProductVariant plain = mockVariant(2L, "SKU-2", "99000.50", 5);
         givenCart(List.of(mockCartItem(withOptions, 2), mockCartItem(plain, 1)));
 
@@ -147,7 +148,7 @@ class OrderServiceTest {
         assertThat(response.notes()).isEqualTo("زنگ نزنید");
         assertThat(response.totalPrice()).isEqualByComparingTo("399000.50");
         assertThat(response.items()).containsExactly(
-                new OrderItemResponse("Product SKU-1", "رنگ: سبز، ظرفیت: ۴۰ لیتر", "/images/products/SKU-1.1.webp",
+                new OrderItemResponse("Product SKU-1", "رنگ: سبز، ظرفیت: ۴۰ لیتر", "/media/SKU-1.1.webp",
                         "SKU-1", 2, new BigDecimal("150000.00"), new BigDecimal("300000.00")),
                 new OrderItemResponse("Product SKU-2", "", null, "SKU-2", 1, new BigDecimal("99000.50"),
                         new BigDecimal("99000.50")));
@@ -300,7 +301,7 @@ class OrderServiceTest {
 
     @Test
     void placeOrder_throwsConflictForAnInactiveVariant() {
-        ProductVariant inactive = mockVariant(1L, "SKU-1", Map.of(), "100.00", 10, false, true, List.of());
+        ProductVariant inactive = mockVariant(1L, "SKU-1", Map.of(), "100.00", 10, false, true, null);
         givenCart(List.of(mockCartItem(inactive, 1)));
 
         assertThatThrownBy(() -> orderService.placeOrder(cartId, REQUEST))
@@ -311,7 +312,7 @@ class OrderServiceTest {
 
     @Test
     void placeOrder_throwsConflictWhenTheVariantsProductIsInactive() {
-        ProductVariant variant = mockVariant(1L, "SKU-1", Map.of(), "100.00", 10, true, false, List.of());
+        ProductVariant variant = mockVariant(1L, "SKU-1", Map.of(), "100.00", 10, true, false, null);
         givenCart(List.of(mockCartItem(variant, 1)));
 
         assertThatThrownBy(() -> orderService.placeOrder(cartId, REQUEST))

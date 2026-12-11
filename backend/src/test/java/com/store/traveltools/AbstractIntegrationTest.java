@@ -1,6 +1,14 @@
 package com.store.traveltools;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.util.FileSystemUtils;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
@@ -16,7 +24,32 @@ public abstract class AbstractIntegrationTest {
     @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18-alpine");
 
+    // Uploaded images go to a temporary directory of this test run, never to the working copy's backend/data.
+    protected static final Path MEDIA_DIR = createMediaDirectory();
+
     static {
         postgres.start();
+    }
+
+    @DynamicPropertySource
+    static void mediaDirectory(DynamicPropertyRegistry registry) {
+        registry.add("app.media.dir", MEDIA_DIR::toString);
+    }
+
+    private static Path createMediaDirectory() {
+        try {
+            Path directory = Files.createTempDirectory("traveltools-media-");
+            // Shared by all test classes, like the database container, so it is removed when the test run ends.
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                try {
+                    FileSystemUtils.deleteRecursively(directory);
+                } catch (IOException e) {
+                    System.err.println("Could not delete " + directory + ": " + e);
+                }
+            }));
+            return directory;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }
