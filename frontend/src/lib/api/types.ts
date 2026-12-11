@@ -24,13 +24,19 @@ export type ProductVariant = {
   stockQuantity: number;
 };
 
+// alt is null when the admin gave none; the product's name stands in.
+export type ProductImage = {
+  url: string;
+  alt: string | null;
+};
+
 export type ProductDetail = {
   id: number;
   name: string;
   slug: string;
   shortDescription: string;
   description: string;
-  images: string[];
+  images: ProductImage[];
   specifications: Record<string, string>;
   categoryName: string;
   categorySlug: string;

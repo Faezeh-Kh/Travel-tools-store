@@ -21,9 +21,8 @@ export function ProductCard({product}: {product: ProductSummary}) {
                         alt={product.name}
                         fill
                         sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
-                        // Temporary: no real image storage exists yet, so there's no known domain to
-                        // allowlist in next.config.ts. Once Phase 7 adds real upload/storage, add that
-                        // origin to images.remotePatterns and drop this prop.
+                        // Served as uploaded, not through Next.js image optimization: whether the optimizer accepts
+                        // these backend-served files is still to be checked (see "Image handling" in README.md).
                         unoptimized
                         className="object-cover"
                         onError={() => setImageFailed(true)}

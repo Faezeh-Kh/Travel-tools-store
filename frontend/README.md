@@ -68,10 +68,13 @@ bundle. Set both variables to the same value if you override the default.
 - Shared visual tokens (`accent`, `background`, `foreground`) are defined once in `src/app/globals.css`'s `@theme`
   block. Dark mode applies on screen only, so printing always gives dark text on white paper; printing also leaves out
   the site header and footer (`print:hidden`). Use `print:` variants for anything else that shouldn't be printed. Reuse `CtaLink` for button-styled links rather than duplicating its class list.
-- **Image handling**: no image-storage infrastructure exists yet (admin upload is Phase 7 work). Any component
+- **Image handling**: category and product images are uploaded by admins and served by the backend. The API returns
+  relative URLs (`/media/<file>`); `next.config.ts` passes them on to `API_BASE_URL` in development, the reverse proxy
+  in production. They are shown as uploaded (`unoptimized`); using Next.js image optimization for them is a separate,
+  later change. A product photo's alt text falls back to the product's name. Any component
   displaying an image must render a placeholder when the URL is absent *and* recover via the image's `onError`
   event when a present URL fails to load — a non-null URL is not the same as a loadable one. See `ProductCard`,
-  `CategoryCard`, and `ProductImage` for the established pattern.
+  `CategoryCard`, and `ProductGallery` for the established pattern.
 
 ## Tests
 
