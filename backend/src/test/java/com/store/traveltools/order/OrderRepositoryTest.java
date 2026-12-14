@@ -67,7 +67,7 @@ class OrderRepositoryTest extends AbstractIntegrationTest {
 
     private static OrderItem newItem(CatalogIds ids, String sku, int quantity, String unitPrice) {
         return new OrderItem(ids.productId(), ids.variantId(), "Test Product " + sku, "رنگ: سبز",
-                "/images/products/" + sku + ".webp", sku, quantity, new BigDecimal(unitPrice));
+                sku + ".webp", sku, quantity, new BigDecimal(unitPrice));
     }
 
     // OrderRepository deliberately has no saveAndFlush; flushing through the EntityManager makes
@@ -153,7 +153,7 @@ class OrderRepositoryTest extends AbstractIntegrationTest {
         assertThat(item.getProductVariantId()).isEqualTo(first.variantId());
         assertThat(item.getProductName()).isEqualTo("Test Product TEST-ORDER-READ-1");
         assertThat(item.getVariantDescription()).isEqualTo("رنگ: سبز");
-        assertThat(item.getProductImage()).isEqualTo("/images/products/TEST-ORDER-READ-1.webp");
+        assertThat(item.getProductImage()).isEqualTo("TEST-ORDER-READ-1.webp");
         assertThat(item.getSku()).isEqualTo("TEST-ORDER-READ-1");
         assertThat(item.getQuantity()).isEqualTo(2);
         assertThat(item.getUnitPrice()).isEqualByComparingTo("150000.00");
@@ -186,7 +186,8 @@ class OrderRepositoryTest extends AbstractIntegrationTest {
         order.addItem(newItem(ids, "TEST-ORDER-SNAPSHOT", 2, "100.00"));
         String orderNumber = saveAndFlush(order).getOrderNumber();
 
-        jdbcTemplate.update("UPDATE products SET name = 'Renamed', images = '[\"/new.webp\"]'::jsonb WHERE id = ?",
+        jdbcTemplate.update("UPDATE products SET name = 'Renamed', "
+                        + "images = '[{\"file\": \"new.webp\", \"alt\": null}]'::jsonb WHERE id = ?",
                 ids.productId());
         jdbcTemplate.update("UPDATE product_variants SET price = 999.00, active = FALSE WHERE id = ?",
                 ids.variantId());
@@ -195,7 +196,7 @@ class OrderRepositoryTest extends AbstractIntegrationTest {
         Order found = orderRepository.findByOrderNumber(orderNumber).orElseThrow();
         OrderItem item = found.getItems().getFirst();
         assertThat(item.getProductName()).isEqualTo("Test Product TEST-ORDER-SNAPSHOT");
-        assertThat(item.getProductImage()).isEqualTo("/images/products/TEST-ORDER-SNAPSHOT.webp");
+        assertThat(item.getProductImage()).isEqualTo("TEST-ORDER-SNAPSHOT.webp");
         assertThat(item.getUnitPrice()).isEqualByComparingTo("100.00");
         assertThat(item.getTotalPrice()).isEqualByComparingTo("200.00");
         assertThat(found.getTotalPrice()).isEqualByComparingTo("200.00");

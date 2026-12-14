@@ -7,6 +7,7 @@ import com.store.traveltools.common.dto.FieldErrorDetail;
 import com.store.traveltools.common.dto.PageResponse;
 import com.store.traveltools.common.exception.NotFoundException;
 import com.store.traveltools.product.dto.ProductDetailResponse;
+import com.store.traveltools.product.dto.ProductImageResponse;
 import com.store.traveltools.product.dto.ProductSearchRequest;
 import com.store.traveltools.product.dto.ProductSummaryResponse;
 import com.store.traveltools.product.dto.ProductVariantResponse;
@@ -122,7 +123,8 @@ class ProductControllerTest {
         ProductVariantResponse variant = new ProductVariantResponse(
                 1L, "CHAIR-FOLD-STD", Map.of(), new BigDecimal("950000.00"), 25);
         ProductDetailResponse detail = new ProductDetailResponse(1L, "صندلی تاشو کمپینگ", "folding-camping-chair",
-                "صندلی سبک و تاشو.", "توضیحات کامل.", List.of("/images/1.jpg"), Map.of("وزن", "1.2kg"),
+                "صندلی سبک و تاشو.", "توضیحات کامل.",
+                List.of(new ProductImageResponse("/media/1.jpg", "صندلی باز")), Map.of("وزن", "1.2kg"),
                 "مبلمان کمپینگ", "camping-furniture", List.of(variant));
         given(productService.getActiveProductBySlug("folding-camping-chair")).willReturn(detail);
 

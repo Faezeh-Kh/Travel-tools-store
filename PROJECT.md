@@ -14,7 +14,8 @@ defines engineering and verification rules.
 - Modular monolith, package-by-feature. Separate API, application, domain, and persistence responsibilities without
   mandatory sublayers or empty scaffolding; preserve useful domain boundaries for future expansion.
 - Docker Compose initially runs PostgreSQL only; backend and frontend run directly on the developer machine during
-  normal development. Defer deployment and image-storage infrastructure until needed.
+  normal development. Defer deployment infrastructure until needed. Uploaded images are files in one directory (a
+  Docker volume in production) that the backend serves itself; no object storage or CDN until there is a need.
 - Use a single monorepo with `backend/` and `frontend/` as top-level directories. Both applications must remain
   independently runnable and buildable.
 
@@ -24,7 +25,7 @@ defines engineering and verification rules.
 |----------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
 | Product        | id, name, slug, shortDescription, description, category, images, specifications, active, createdAt, updatedAt                                   |
 | ProductVariant | id, product, sku, attributes (e.g. color/size/capacity), price, stockQuantity, active, createdAt, updatedAt                                     |
-| Category       | id, name, slug, description, imageUrl (optional), active                                                                                        |
+| Category       | id, name, slug, description, image (optional), active                                                                                           |
 | Cart           | id, items, createdAt, updatedAt; calculated subtotal, totalPrice                                                                                |
 | CartItem       | id, cart, productVariant, quantity; calculated unitPrice, totalPrice                                                                            |
 | Order          | id, orderNumber, status, items, firstName, lastName, phoneNumber, address, city, postalCode, notes (optional), totalPrice, createdAt, updatedAt |
@@ -78,7 +79,18 @@ deactivation locks the category row before checking. Activating a product, or mo
 category, locks that category row first and rejects an inactive category, so one of the two always sees the other.
 New products start inactive and may be prepared in an inactive category. An active product may have no active
 variant: the storefront lists it as unavailable, so neither activating a product nor deactivating its last variant
-checks the other. Category and product images are deferred to the image-upload step, after order management.
+checks the other.
+
+**Images** (`ImageStorage`, `AdminProductImageService`): a category has at most one image, a product at most 8 in a
+fixed order with optional alt texts; the first is the main one. The database (order snapshots included) stores file
+names, never URLs; `MediaUrls` adds the configurable prefix, so moving the files is a configuration change.
+- Files are immutable: every upload gets a new random name, and no file is overwritten or, once its transaction
+  committed, deleted - removing or replacing an image keeps its file because orders may show it. A rollback deletes
+  the file just written; if a commit's outcome is unknown, the file is kept.
+- Uploads are checked (size, format, dimensions, full decode) but stored unchanged. Re-encoding would drop the
+  orientation tag and color profile (rotated photos, shifted colors), degrade JPEGs, and can't write WebP with Java.
+  Accepted consequence: metadata such as a photo's GPS position stays in the public file.
+- Image changes take the same category or product lock as every other change, after the upload has been checked.
 
 **Admin locks:** every admin change of a category, product, or variant locks the row it changes - Hibernate's UPDATE
 writes every column, so an unlocked change could write back fields another one changed meanwhile (for a variant, the
@@ -145,9 +157,9 @@ backend calls go through `frontend/src/lib/api/`; no component calls `fetch` dir
 color, background/foreground) live in `globals.css`'s `@theme` block; reuse `CtaLink` for button-styled links rather
 than duplicating its class list.
 
-No image-storage infrastructure exists yet (admin upload lands in Phase 7). Any image-bearing field must render
-conditionally (placeholder when absent) and must also recover from a present-but-unreachable URL via the image
-element's error event, not just a null/empty check — a URL can be non-null and still fail to load.
+Image URLs are relative (`/media/<file>`) and reach the backend through the site's own origin: Caddy in production, a
+Next.js rewrite in development. Any image-bearing field must render conditionally (placeholder when absent) and must
+also recover from a present-but-unreachable URL via the image element's error event, not just a null/empty check — a URL can be non-null and still fail to load.
 
 Frontend tests favor a small number of behavior-focused areas (API response/error handling, shared formatting
 utilities, section-level rendering, and components with real conditional or interactive logic) over one test file
@@ -164,11 +176,15 @@ tests once that tooling is adopted, not with additional unit tests.
 4. Discovery: search, filters, sorting, pagination.
 5. Cart: variant operations, totals, stock validation.
 6. Checkout/orders: form, creation, snapshots, confirmation, numbers, statuses.
-7. Administration: authentication/authorization and product, variant, category, and order management APIs.
+7. Administration: authentication/authorization and product, variant, category, order, and image management APIs.
 8. Hardening: security, architecture, performance, accessibility, SEO, tests, documentation reviews. Quality rules apply
    throughout. Includes a PostgreSQL `lock_timeout` for checkout/cart transactions: row locks wait indefinitely by
    default, so a hung transaction holding a variant lock would stall every checkout of that variant. Also includes
-   limiting repeated failed admin logins (per username and client), which Phase 7 deliberately leaves out.
+   limiting repeated failed admin logins (per username and client), which Phase 7 deliberately leaves out; backups of
+   the database together with the image directory; Next.js optimization of uploaded images; lossless metadata removal
+   from uploads; and, if unused image files accumulate, a cleanup job. Such a job may only delete a file that no
+   product, category, or order item names, and must skip recent files: an upload writes its file before the
+   transaction that stores the name commits.
 
 ## Scope boundary
 

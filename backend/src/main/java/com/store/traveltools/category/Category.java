@@ -24,8 +24,9 @@ public class Category {
     @Column(nullable = false)
     private String description;
 
-    @Column(name = "image_url", nullable = true)
-    private String imageUrl;
+    // The stored image's file name (ImageStorage), or null. MediaUrls makes the URL.
+    @Column(name = "image_file", nullable = true)
+    private String imageFile;
 
     @Column(nullable = false)
     private boolean active;
@@ -34,15 +35,15 @@ public class Category {
     }
 
     // Package-private: created by AdminCategoryService, and by tests in this package for fixture rows.
-    Category(String name, String slug, String description, String imageUrl, boolean active) {
+    Category(String name, String slug, String description, String imageFile, boolean active) {
         this.name = name;
         this.slug = slug;
         this.description = description;
-        this.imageUrl = imageUrl;
+        this.imageFile = imageFile;
         this.active = active;
     }
 
-    // The image is not edited here: it will be set by an upload, not typed in.
+    // The image is not edited here: AdminCategoryService sets it from an upload.
     void update(String name, String slug, String description) {
         this.name = name;
         this.slug = slug;
@@ -52,6 +53,10 @@ public class Category {
     // AdminCategoryService decides whether a change is allowed (no deactivation while products are active).
     void setActive(boolean active) {
         this.active = active;
+    }
+
+    void setImageFile(String imageFile) {
+        this.imageFile = imageFile;
     }
 
     public Long getId() {
@@ -70,8 +75,8 @@ public class Category {
         return description;
     }
 
-    public String getImageUrl() {
-        return imageUrl;
+    public String getImageFile() {
+        return imageFile;
     }
 
     public boolean isActive() {

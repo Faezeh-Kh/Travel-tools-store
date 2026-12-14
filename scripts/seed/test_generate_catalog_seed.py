@@ -158,8 +158,7 @@ class BuildProductsTest(SheetTestCase):
             (self.images_dir / name).write_bytes(b"")
         [product] = self.products(row(sku="PWB-30", specs="ظرفیت: 30000"), row(sku="PWB-50", specs="ظرفیت: 50000"))
         # PWB-300 is another SKU, not a numbered PWB-30 photo; .txt is not an image.
-        self.assertEqual(["/images/products/PWB-30.1.jpg", "/images/products/PWB-30.2.webp",
-                          "/images/products/PWB-30.10.jpg", "/images/products/PWB-50.jpg"], product.images)
+        self.assertEqual(["PWB-30.1.jpg", "PWB-30.2.webp", "PWB-30.10.jpg", "PWB-50.jpg"], product.images)
         self.assertEqual(["PWB-300.jpg"], unused_images(self.images_dir, [product]))
 
     def test_product_without_matching_images_has_none(self):
@@ -174,6 +173,14 @@ class RenderSqlTest(SheetTestCase):
         self.assertIn("ON CONFLICT (slug) DO UPDATE", sql)
         self.assertIn("ON CONFLICT (sku) DO UPDATE", sql)
         self.assertIn("1000000.00, 3, TRUE", sql)
+
+    def test_sql_stores_images_as_file_names_with_an_empty_alt_text(self):
+        self.images_dir.mkdir()
+        for name in ("TNT-1.webp", "shelter_category.webp"):
+            (self.images_dir / name).write_bytes(b"")
+        sql = render_sql(self.products(row()), self.images_dir)
+        self.assertIn("""'[{"file": "TNT-1.webp", "alt": null}]'::jsonb""", sql)
+        self.assertIn("SET image_file = 'shelter_category.webp' WHERE slug = 'camping-shelter';", sql)
 
     def test_sql_deactivates_everything_missing_from_the_sheet(self):
         sql = render_sql(self.products(row()), self.images_dir)

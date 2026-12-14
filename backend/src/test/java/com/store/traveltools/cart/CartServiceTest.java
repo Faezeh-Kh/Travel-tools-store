@@ -30,6 +30,7 @@ import com.store.traveltools.common.exception.NotFoundException;
 import com.store.traveltools.product.Product;
 import com.store.traveltools.product.ProductVariant;
 import com.store.traveltools.product.ProductVariantRepository;
+import com.store.traveltools.media.MediaUrls;
 
 // Cart/CartItem are constructed directly (this test shares their package) rather than mocked, so
 // mutator calls like setQuantity actually take effect and can be observed afterward. ProductVariant/
@@ -53,7 +54,8 @@ class CartServiceTest {
 
     @BeforeEach
     void setUp() {
-        cartService = new CartService(cartRepository, cartItemRepository, productVariantRepository);
+        cartService = new CartService(cartRepository, cartItemRepository, productVariantRepository,
+                new MediaUrls("/media"));
     }
 
     // lenient(): this helper stubs every field a variant might need across very different call sites
@@ -65,7 +67,7 @@ class CartServiceTest {
         lenient().when(product.getName()).thenReturn(productName);
         lenient().when(product.isActive()).thenReturn(productActive);
         lenient().when(product.getSlug()).thenReturn(productName.toLowerCase().replace(" ", "-"));
-        lenient().when(product.getImages()).thenReturn(List.of("https://example.com/" + sku + ".jpg"));
+        lenient().when(product.getPrimaryImageFile()).thenReturn(sku + ".jpg");
 
         ProductVariant variant = mock(ProductVariant.class);
         lenient().when(variant.getId()).thenReturn(id);
@@ -307,10 +309,10 @@ class CartServiceTest {
         assertThat(response).isEqualTo(new CartResponse(
                 cartId,
                 List.of(
-                        new CartItemResponse(null, 10L, "Product A", "product-a", "https://example.com/SKU-A.jpg",
+                        new CartItemResponse(null, 10L, "Product A", "product-a", "/media/SKU-A.jpg",
                                 "SKU-A", Map.of("Color", "Red"), new BigDecimal("100.00"), 2,
                                 new BigDecimal("200.00"), 10),
-                        new CartItemResponse(null, 11L, "Product B", "product-b", "https://example.com/SKU-B.jpg",
+                        new CartItemResponse(null, 11L, "Product B", "product-b", "/media/SKU-B.jpg",
                                 "SKU-B", Map.of(), new BigDecimal("50.00"), 3, new BigDecimal("150.00"), 10)),
                 new BigDecimal("350.00"),
                 new BigDecimal("350.00")));

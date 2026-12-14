@@ -17,6 +17,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import com.store.traveltools.common.dto.ErrorResponse;
@@ -24,6 +25,7 @@ import com.store.traveltools.common.dto.FieldErrorDetail;
 import com.store.traveltools.common.exception.ConflictException;
 import com.store.traveltools.common.exception.FieldValidationException;
 import com.store.traveltools.common.exception.NotFoundException;
+import com.store.traveltools.media.InvalidImageException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -55,6 +57,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 Instant.now(), HttpStatus.BAD_REQUEST.value(), "VALIDATION_ERROR", "Validation failed.",
                 List.of(new FieldErrorDetail(ex.getField(), ex.getMessage())));
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+    }
+
+    // An upload that isn't an acceptable image. The message says what is wrong (size, format, damage) and contains
+    // nothing but the limits.
+    @ExceptionHandler(InvalidImageException.class)
+    public ResponseEntity<Object> handleInvalidImage(InvalidImageException ex) {
+        HttpStatus status = switch (ex.getProblem()) {
+            case TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE;
+            case UNSUPPORTED_TYPE -> HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+            case EMPTY, DIMENSIONS_TOO_LARGE, CORRUPT -> HttpStatus.BAD_REQUEST;
+        };
+        String code = switch (ex.getProblem()) {
+            case TOO_LARGE -> "IMAGE_TOO_LARGE";
+            case UNSUPPORTED_TYPE -> "UNSUPPORTED_IMAGE_TYPE";
+            case EMPTY, DIMENSIONS_TOO_LARGE, CORRUPT -> "INVALID_IMAGE";
+        };
+        ErrorResponse body = new ErrorResponse(Instant.now(), status.value(), code, ex.getMessage(), List.of());
+        return ResponseEntity.status(status).body(body);
     }
 
     // A unique constraint rejected a write that the service's own "already exists?" check let through: two
@@ -104,6 +124,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ErrorResponse body = new ErrorResponse(
                 Instant.now(), status.value(), "VALIDATION_ERROR", "Validation failed.", fieldErrors);
         return super.handleExceptionInternal(ex, body, headers, status, request);
+    }
+
+    // The servlet's multipart limit (spring.servlet.multipart.max-file-size) rejected the upload before it was
+    // read: the same answer as ImageValidator's own size check.
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+            MaxUploadSizeExceededException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ErrorResponse body = new ErrorResponse(Instant.now(), HttpStatus.CONTENT_TOO_LARGE.value(), "IMAGE_TOO_LARGE",
+                "The file is larger than 5 MB.", List.of());
+        return super.handleExceptionInternal(ex, body, headers, HttpStatus.CONTENT_TOO_LARGE, request);
     }
 
     @Override

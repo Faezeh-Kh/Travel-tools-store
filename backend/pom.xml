@@ -65,6 +65,14 @@
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
             <version>3.1.1</version>
         </dependency>
+        <!-- Java's ImageIO reads JPEG and PNG but not WebP. This plugin adds a WebP reader (it can't write WebP,
+             which the image upload doesn't need: files are stored as uploaded). Pure Java, registered with
+             ImageIO through the service loader. -->
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
+            <version>3.15.3</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa-test</artifactId>

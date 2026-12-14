@@ -53,23 +53,23 @@ class CategoryRepositoryTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void savingCategoryWithNullImageUrl_isPersistedSuccessfully() {
+    void savingCategoryWithoutImage_isPersistedSuccessfully() {
         Category saved = categoryRepository.saveAndFlush(
                 new Category("Test Category No Image", "test-category-no-image", "Fixture.", null, true));
 
         Category found = categoryRepository.findById(saved.getId()).orElseThrow();
 
-        assertThat(found.getImageUrl()).isNull();
+        assertThat(found.getImageFile()).isNull();
     }
 
     @Test
-    void savingCategoryWithImageUrl_persistsAndReturnsTheSameValue() {
+    void savingCategoryWithImage_persistsAndReturnsTheSameFileName() {
         Category saved = categoryRepository.saveAndFlush(new Category(
                 "Test Category With Image", "test-category-with-image", "Fixture.",
-                "https://example.com/images/test-category.jpg", true));
+                "test-category.jpg", true));
 
         Category found = categoryRepository.findById(saved.getId()).orElseThrow();
 
-        assertThat(found.getImageUrl()).isEqualTo("https://example.com/images/test-category.jpg");
+        assertThat(found.getImageFile()).isEqualTo("test-category.jpg");
     }
 }

@@ -29,9 +29,11 @@ import com.store.traveltools.common.dto.PageResponse;
 import com.store.traveltools.common.exception.NotFoundException;
 import com.store.traveltools.product.ProductRepository.ProductCatalogRow;
 import com.store.traveltools.product.dto.ProductDetailResponse;
+import com.store.traveltools.product.dto.ProductImageResponse;
 import com.store.traveltools.product.dto.ProductSearchRequest;
 import com.store.traveltools.product.dto.ProductSummaryResponse;
 import com.store.traveltools.product.dto.ProductVariantResponse;
+import com.store.traveltools.media.MediaUrls;
 
 // Product/ProductVariant/Category are mocked rather than constructed, since ProductService's own logic (merging,
 // null-handling, mapping) is what's under test here - not persistence - and their fixture constructors are
@@ -49,7 +51,7 @@ class ProductServiceTest {
 
     @BeforeEach
     void setUp() {
-        productService = new ProductService(productRepository, productVariantRepository);
+        productService = new ProductService(productRepository, productVariantRepository, new MediaUrls("/media"));
     }
 
     private static ProductCatalogRow mockRow(
@@ -68,7 +70,7 @@ class ProductServiceTest {
     @Test
     void searchActiveProducts_mapsCatalogRowsAndPageMetadataToResponse() {
         ProductCatalogRow row = mockRow(1L, "Test Product", "test-product",
-                "/images/1.jpg", new BigDecimal("100.00"), new BigDecimal("200.00"));
+                "1.jpg", new BigDecimal("100.00"), new BigDecimal("200.00"));
         Page<ProductCatalogRow> page = new PageImpl<>(List.of(row), PageRequest.of(0, 20), 1);
         given(productRepository.search(any(), any(), anyBoolean(), any(), any(Pageable.class))).willReturn(page);
 
@@ -77,7 +79,7 @@ class ProductServiceTest {
 
         assertThat(result.items()).containsExactly(new ProductSummaryResponse(
                 1L, "Test Product", "test-product", "Short description.",
-                "/images/1.jpg", new BigDecimal("100.00"), new BigDecimal("200.00")));
+                "/media/1.jpg", new BigDecimal("100.00"), new BigDecimal("200.00")));
         assertThat(result.page()).isEqualTo(0);
         assertThat(result.size()).isEqualTo(20);
         assertThat(result.totalElements()).isEqualTo(1);
@@ -128,7 +130,7 @@ class ProductServiceTest {
         given(product.getSlug()).willReturn("test-product-detail");
         given(product.getShortDescription()).willReturn("Short description.");
         given(product.getDescription()).willReturn("Full description.");
-        given(product.getImages()).willReturn(List.of("/images/1.jpg"));
+        given(product.getImages()).willReturn(List.of(new ProductImage("1.jpg", "Front"), new ProductImage("2.jpg", null)));
         given(product.getSpecifications()).willReturn(Map.of("Weight", "1kg"));
         given(product.getCategory()).willReturn(category);
 
@@ -146,7 +148,8 @@ class ProductServiceTest {
 
         assertThat(result).isEqualTo(new ProductDetailResponse(
                 3L, "Test Product Detail", "test-product-detail", "Short description.", "Full description.",
-                List.of("/images/1.jpg"), Map.of("Weight", "1kg"), "Test Category", "test-category",
+                List.of(new ProductImageResponse("/media/1.jpg", "Front"), new ProductImageResponse("/media/2.jpg", null)),
+                Map.of("Weight", "1kg"), "Test Category", "test-category",
                 List.of(new ProductVariantResponse(10L, "TEST-SKU", Map.of("Color", "Red"),
                         new BigDecimal("100.00"), 5))));
     }

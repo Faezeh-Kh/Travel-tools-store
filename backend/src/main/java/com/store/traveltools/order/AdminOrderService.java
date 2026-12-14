@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.store.traveltools.common.dto.PageResponse;
 import com.store.traveltools.common.exception.ConflictException;
 import com.store.traveltools.common.exception.NotFoundException;
+import com.store.traveltools.media.MediaUrls;
 import com.store.traveltools.order.dto.AdminOrderItemResponse;
 import com.store.traveltools.order.dto.AdminOrderResponse;
 import com.store.traveltools.order.dto.AdminOrderSearchRequest;
@@ -28,10 +29,13 @@ public class AdminOrderService {
 
     private final OrderRepository orderRepository;
     private final ProductVariantRepository productVariantRepository;
+    private final MediaUrls mediaUrls;
 
-    public AdminOrderService(OrderRepository orderRepository, ProductVariantRepository productVariantRepository) {
+    public AdminOrderService(OrderRepository orderRepository, ProductVariantRepository productVariantRepository,
+            MediaUrls mediaUrls) {
         this.orderRepository = orderRepository;
         this.productVariantRepository = productVariantRepository;
+        this.mediaUrls = mediaUrls;
     }
 
     public PageResponse<AdminOrderSummaryResponse> listOrders(AdminOrderSearchRequest request) {
@@ -85,11 +89,11 @@ public class AdminOrderService {
         return new NotFoundException("Order not found: " + id);
     }
 
-    private static AdminOrderResponse toResponse(Order order) {
+    private AdminOrderResponse toResponse(Order order) {
         List<AdminOrderItemResponse> items = order.getItems().stream()
                 .map(item -> new AdminOrderItemResponse(item.getProductId(), item.getProductVariantId(),
-                        item.getProductName(), item.getVariantDescription(), item.getProductImage(), item.getSku(),
-                        item.getQuantity(), item.getUnitPrice(), item.getTotalPrice()))
+                        item.getProductName(), item.getVariantDescription(), mediaUrls.url(item.getProductImage()),
+                        item.getSku(), item.getQuantity(), item.getUnitPrice(), item.getTotalPrice()))
                 .toList();
         DeliveryAddress address = order.getDeliveryAddress();
         return new AdminOrderResponse(order.getId(), order.getOrderNumber(), order.getStatus(), order.getFirstName(),

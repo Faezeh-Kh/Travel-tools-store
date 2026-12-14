@@ -18,6 +18,8 @@ import com.store.traveltools.category.dto.AdminCategoryResponse;
 import com.store.traveltools.category.dto.CategoryRequest;
 import com.store.traveltools.common.exception.ConflictException;
 import com.store.traveltools.common.exception.NotFoundException;
+import com.store.traveltools.media.InvalidImageException;
+import com.store.traveltools.media.TestImages;
 
 // Against the real database: the rules depend on the uniqueness queries and on the products of a category. Each
 // test's transaction is rolled back; stored() writes pending changes and reads the row back from the database.
@@ -73,7 +75,7 @@ class AdminCategoryServiceTest extends AbstractIntegrationTest {
         assertThat(stored.getName()).isEqualTo(name);
         assertThat(stored.getSlug()).isEqualTo(slug);
         assertThat(stored.getDescription()).isEqualTo("Lamps and lanterns.");
-        assertThat(stored.getImageUrl()).isNull();
+        assertThat(stored.getImageFile()).isNull();
         assertThat(stored.isActive()).isTrue();
         assertThat(created.active()).isTrue();
     }
@@ -113,7 +115,7 @@ class AdminCategoryServiceTest extends AbstractIntegrationTest {
     @Test
     void updateCategory_replacesTheEditableFields_andKeepsTheImageAndStatus() {
         Category category = categoryRepository.save(
-                new Category(unique("Old name"), unique("old-slug"), "Old.", "https://example.com/old.jpg", false));
+                new Category(unique("Old name"), unique("old-slug"), "Old.", "old.jpg", false));
         String newName = unique("New name");
         String newSlug = unique("new-slug");
 
@@ -123,7 +125,7 @@ class AdminCategoryServiceTest extends AbstractIntegrationTest {
         assertThat(stored.getName()).isEqualTo(newName);
         assertThat(stored.getSlug()).isEqualTo(newSlug);
         assertThat(stored.getDescription()).isEqualTo("New.");
-        assertThat(stored.getImageUrl()).isEqualTo("https://example.com/old.jpg");
+        assertThat(stored.getImageFile()).isEqualTo("old.jpg");
         assertThat(stored.isActive()).isFalse();
     }
 
@@ -166,6 +168,10 @@ class AdminCategoryServiceTest extends AbstractIntegrationTest {
         assertThatThrownBy(() -> adminCategoryService.updateCategory(Long.MAX_VALUE,
                 new CategoryRequest("Name", "slug", "Fixture."))).isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> adminCategoryService.setActive(Long.MAX_VALUE, false))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> adminCategoryService.setImage(Long.MAX_VALUE, TestImages.png(5, 5)))
+                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> adminCategoryService.removeImage(Long.MAX_VALUE))
                 .isInstanceOf(NotFoundException.class);
     }
 
@@ -215,5 +221,67 @@ class AdminCategoryServiceTest extends AbstractIntegrationTest {
 
         assertThat(adminCategoryService.setActive(category.getId(), true).active()).isTrue();
         assertThat(stored(category.getId()).isActive()).isTrue();
+    }
+
+    @Test
+    void setImage_storesTheFile_andReturnsItsUrl() {
+        Category category = createCategory(true);
+        byte[] webp = TestImages.webpLossy();
+
+        AdminCategoryResponse response = adminCategoryService.setImage(category.getId(), webp);
+
+        String file = stored(category.getId()).getImageFile();
+        assertThat(file).matches("[0-9a-f-]{36}\\.webp");
+        assertThat(MEDIA_DIR.resolve(file)).hasBinaryContent(webp);
+        assertThat(response.imageUrl()).isEqualTo("/media/" + file);
+    }
+
+    // A new name for the new image, so a cached copy of the old one is never shown in its place.
+    @Test
+    void setImage_again_usesANewName_andKeepsTheOldFile() {
+        Category category = createCategory(true);
+        adminCategoryService.setImage(category.getId(), TestImages.png(5, 5));
+        String first = stored(category.getId()).getImageFile();
+
+        adminCategoryService.setImage(category.getId(), TestImages.png(6, 6));
+
+        assertThat(stored(category.getId()).getImageFile()).isNotEqualTo(first);
+        assertThat(MEDIA_DIR.resolve(first)).exists();
+    }
+
+    @Test
+    void setImage_withAnInvalidImage_keepsTheCurrentOne() {
+        Category category = createCategory(true);
+        adminCategoryService.setImage(category.getId(), TestImages.png(5, 5));
+        String current = stored(category.getId()).getImageFile();
+
+        assertThatThrownBy(() -> adminCategoryService.setImage(category.getId(), "text".getBytes()))
+                .isInstanceOf(InvalidImageException.class);
+        assertThat(stored(category.getId()).getImageFile()).isEqualTo(current);
+    }
+
+    @Test
+    void removeImage_clearsIt_keepsTheFile_andCanBeRepeated() {
+        Category category = createCategory(true);
+        adminCategoryService.setImage(category.getId(), TestImages.png(5, 5));
+        String file = stored(category.getId()).getImageFile();
+
+        assertThat(adminCategoryService.removeImage(category.getId()).imageUrl()).isNull();
+        assertThat(adminCategoryService.removeImage(category.getId()).imageUrl()).isNull();
+
+        assertThat(stored(category.getId()).getImageFile()).isNull();
+        assertThat(MEDIA_DIR.resolve(file)).exists();
+    }
+
+    @Test
+    void editingACategory_keepsItsImage() {
+        Category category = createCategory(true);
+        adminCategoryService.setImage(category.getId(), TestImages.png(5, 5));
+        String file = stored(category.getId()).getImageFile();
+
+        adminCategoryService.updateCategory(category.getId(),
+                new CategoryRequest(unique("Renamed"), category.getSlug(), "Fixture."));
+
+        assertThat(stored(category.getId()).getImageFile()).isEqualTo(file);
     }
 }

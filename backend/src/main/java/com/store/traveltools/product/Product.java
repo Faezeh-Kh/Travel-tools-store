@@ -47,7 +47,7 @@ public class Product {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
-    private List<String> images;
+    private List<ProductImage> images;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
@@ -69,7 +69,7 @@ public class Product {
 
     // Package-private: created by AdminProductService, and by tests in this package for fixture rows.
     Product(Category category, String name, String slug, String shortDescription, String description,
-            List<String> images, Map<String, String> specifications, boolean active) {
+            List<ProductImage> images, Map<String, String> specifications, boolean active) {
         this.category = category;
         this.name = name;
         this.slug = slug;
@@ -80,7 +80,7 @@ public class Product {
         this.active = active;
     }
 
-    // The images are not edited here: they will be set by an upload, not typed in.
+    // The images are not edited here: AdminProductImageService changes them (uploads, removals, order, alt text).
     void update(Category category, String name, String slug, String shortDescription, String description,
             Map<String, String> specifications) {
         this.category = category;
@@ -94,6 +94,11 @@ public class Product {
     // AdminProductService decides whether a change is allowed and takes the locks it needs.
     void setActive(boolean active) {
         this.active = active;
+    }
+
+    // A new list rather than changes to the loaded one: AdminProductImageService builds it under the product lock.
+    void setImages(List<ProductImage> images) {
+        this.images = List.copyOf(images);
     }
 
     public Long getId() {
@@ -120,8 +125,14 @@ public class Product {
         return description;
     }
 
-    public List<String> getImages() {
+    public List<ProductImage> getImages() {
         return images;
+    }
+
+    // The main image's file name, or null for a product without images. The catalog query (ProductRepository)
+    // follows the same "first image" rule in SQL.
+    public String getPrimaryImageFile() {
+        return images.isEmpty() ? null : images.get(0).file();
     }
 
     public Map<String, String> getSpecifications() {

@@ -32,6 +32,10 @@ services:
       # Optional and one-time: creates the first admin on first start. Remove them from .env afterwards.
       ADMIN_BOOTSTRAP_USERNAME: ${ADMIN_BOOTSTRAP_USERNAME:-}
       ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+    volumes:
+      # Uploaded images (MEDIA_DIR in the backend image). The database refers to these files by name: back both up
+      # together.
+      - media_data:/app/media
     depends_on:
       postgres:
         condition: service_healthy
@@ -59,5 +63,6 @@ services:
 
 volumes:
   postgres_data:
+  media_data:
   caddy_data:
   caddy_config:

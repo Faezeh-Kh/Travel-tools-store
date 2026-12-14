@@ -11,6 +11,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.store.traveltools.category.dto.CategoryResponse;
+import com.store.traveltools.media.MediaUrls;
 
 @ExtendWith(MockitoExtension.class)
 class CategoryServiceTest {
@@ -25,14 +26,14 @@ class CategoryServiceTest {
     void getActiveCategories_mapsEachEntityFieldToTheResponseInOrder() {
         Category category = new Category(
                 "کمپینگ و سرپناه", "camping-shelter", "چادر و تجهیزات سرپناه.",
-                "https://example.com/images/camping-shelter.jpg", true);
+                "camping-shelter.jpg", true);
         given(categoryRepository.findByActiveTrueOrderByNameAsc()).willReturn(List.of(category));
 
-        CategoryService categoryService = new CategoryService(categoryRepository);
+        CategoryService categoryService = new CategoryService(categoryRepository, new MediaUrls("/media"));
         List<CategoryResponse> result = categoryService.getActiveCategories();
 
         assertThat(result).containsExactly(new CategoryResponse(
                 category.getId(), category.getName(), category.getSlug(), category.getDescription(),
-                category.getImageUrl()));
+                "/media/camping-shelter.jpg"));
     }
 }

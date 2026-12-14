@@ -14,7 +14,7 @@ public record AdminProductResponse(
         Long categoryId,
         String categoryName,
         boolean categoryActive,
-        List<String> images,
+        List<AdminProductImageResponse> images,
         Map<String, String> specifications,
         boolean active,
         Instant createdAt,

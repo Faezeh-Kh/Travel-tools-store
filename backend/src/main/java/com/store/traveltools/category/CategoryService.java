@@ -5,14 +5,17 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 
 import com.store.traveltools.category.dto.CategoryResponse;
+import com.store.traveltools.media.MediaUrls;
 
 @Service
 public class CategoryService {
 
     private final CategoryRepository categoryRepository;
+    private final MediaUrls mediaUrls;
 
-    public CategoryService(CategoryRepository categoryRepository) {
+    public CategoryService(CategoryRepository categoryRepository, MediaUrls mediaUrls) {
         this.categoryRepository = categoryRepository;
+        this.mediaUrls = mediaUrls;
     }
 
     public List<CategoryResponse> getActiveCategories() {
@@ -22,7 +25,7 @@ public class CategoryService {
                         category.getName(),
                         category.getSlug(),
                         category.getDescription(),
-                        category.getImageUrl()))
+                        mediaUrls.url(category.getImageFile())))
                 .toList();
     }
 }

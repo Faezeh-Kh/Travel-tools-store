@@ -65,7 +65,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     @Query(
             value = """
                     select p.id as id, p.name as name, p.slug as slug, p.short_description as shortDescription,
-                           p.images ->> 0 as primaryImage,
+                           p.images -> 0 ->> 'file' as primaryImage,
                            min(v.price) as minPrice, max(v.price) as maxPrice
                     from products p
                     join categories c on c.id = p.category_id

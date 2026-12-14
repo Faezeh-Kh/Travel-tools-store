@@ -23,6 +23,7 @@ import jakarta.persistence.EntityManager;
 import com.store.traveltools.AbstractIntegrationTest;
 import com.store.traveltools.HeldTransaction;
 import com.store.traveltools.category.dto.CategoryRequest;
+import com.store.traveltools.media.TestImages;
 
 // Two admins changing categories at the same moment. No test transaction: each request runs in its own,
 // independently committing transaction. The first request's transaction is held open (HeldTransaction) until the
@@ -144,5 +145,27 @@ class AdminCategoryConcurrencyTest extends AbstractIntegrationTest {
 
         assertThat(stored(first).getSlug()).isEqualTo(slug);
         assertThat(stored(second).getSlug()).isEqualTo(second.getSlug());
+    }
+
+    // An edit that read the category before the new image committed would write the old (empty) image back.
+    @Test
+    void anEditDuringAnImageUpload_keepsTheNewImage() throws Exception {
+        Category category = createCategory();
+        String newSlug = unique("edited");
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor();
+                HeldTransaction<?> upload = holdOpen(
+                        () -> adminCategoryService.setImage(category.getId(), TestImages.png(5, 5)))) {
+            Future<?> edit = executor.submit(() -> adminCategoryService.updateCategory(category.getId(),
+                    new CategoryRequest("Edited " + newSlug, newSlug, "Edited.")));
+            upload.awaitAnotherTransactionBlocked();
+
+            upload.commit();
+            edit.get(10, TimeUnit.SECONDS);
+        }
+
+        Category stored = stored(category);
+        assertThat(stored.getSlug()).isEqualTo(newSlug);
+        assertThat(stored.getImageFile()).endsWith(".png");
     }
 }

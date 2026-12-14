@@ -39,7 +39,8 @@ public class OrderItem {
     @Column(name = "variant_description", nullable = false)
     private String variantDescription;
 
-    // Optional: the product's primary image path at purchase time (products may have no image).
+    // Optional: the file name of the product's main image at purchase time (products may have no image). A name,
+    // not a URL, so the order doesn't depend on where images are hosted (MediaUrls).
     @Column(name = "product_image")
     private String productImage;
 
