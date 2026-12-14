@@ -167,6 +167,12 @@ profile to load it:
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
+Keep the profile on whenever you run the backend locally, not only for the first start: it also serves the catalog's
+photos from `backend/dev-media` at `/media`. Without it, a seeded database still names those photos, but every one of
+them returns 404. In IntelliJ IDEA, set **Active profiles** to `dev` in the run configuration (or the environment
+variable `SPRING_PROFILES_ACTIVE=dev`). The seed then re-runs only when the SQL file has changed; when it does, it
+overwrites local edits to the seeded products and variants (text, prices, stock, images).
+
 The `dev` profile adds `src/main/resources/db/seed/R__dev_catalog_seed.sql` to the Flyway locations. It is a
 repeatable migration: Flyway re-applies it whenever its content changes, and it upserts by product slug and variant
 SKU, deactivating products and variants that are no longer in the sheet (including the V2 sample products). Without
